@@ -128,3 +128,5 @@ function OneMoment() {
     </Screen>
   );
 }
+
+export { CrashScreen as ErrorBoundary } from "@/components/app/crash-screen";

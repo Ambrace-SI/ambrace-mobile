@@ -13,3 +13,5 @@ export default function AuthLayout() {
     />
   );
 }
+
+export { CrashScreen as ErrorBoundary } from "@/components/app/crash-screen";

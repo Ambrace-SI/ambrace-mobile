@@ -130,6 +130,8 @@ export type ProductEvents = {
   group_invite_opened: { found: boolean };
   /** A student joined: they agreed to share results with the group's owner. */
   group_joined: Record<string, never>;
+  /** A screen failed to draw. Only the kind of error: its message may hold personal data. */
+  app_crashed: { error_name: string };
 };
 
 /** What a feedback question is about: the viva, or the report written on it. */
