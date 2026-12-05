@@ -70,6 +70,18 @@ Nothing in stage B starts until M3 is a "go".
 | --- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------- |
 | M9  | AMBRACE-100 | Accessibility pass (screen reader, font scaling), cold-start and app-size budgets, three Maestro end-to-end flows, release build tested locally, low-end phone pass. | The release build (not the debug build) on the cheapest phone you have. | Budgets in mobile-plan.md section 8 are met. |
 
+### Where it stands (2026-12-06)
+
+M1 to M8 are built on the branch `Ambrace-95-mobile-foundation` and were checked on the Android emulator against the dev backend (`api-dev.ambrace.in`): sign-in and sign-out, the session surviving a restart, chapter picker, a live viva with the examiner's voice and captions, finishing to a report, history with rename and delete, joining a group by code, a set viva from start to "Done", profile edits, light and dark themes, starting with no connection, and the screen shown when a screen fails to draw.
+
+Still open:
+
+- **Sound on a real phone.** The emulator has no usable microphone, so echo, delay, Bluetooth and phone-call interruptions are unjudged. This is the M3 go / no-go and needs a person with a phone.
+- **Sign-up, email code and password reset.** The screens open; nobody has completed them with a real mailbox yet.
+- **Google sign-in and deleting an account** wait for the backend change in section 6.
+- **Crash reporting to a service.** The app shows a recovery screen and sends an `app_crashed` event when analytics are on; a crash service (for example Sentry) needs an account first.
+- **M9** (accessibility pass, budgets, Maestro flows, release build) has not started.
+
 ## 4. What each pull request must have
 
 - The ticket key in the title (`AMBRACE-96: …`), a short description of what changed and how it was tested, screenshots or a short clip for screens.

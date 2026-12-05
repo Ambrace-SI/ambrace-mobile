@@ -28,7 +28,7 @@ Sound (echo, delay, Bluetooth) must be judged on a real phone, not the emulator.
 The Android native build fails on Windows when a generated file path passes 260 characters (`ninja: error: mkdir(...): No such file or directory`). Two ways out:
 
 - Proper fix (needs an administrator): turn on Windows long paths (`LongPathsEnabled`), as the Expo docs describe.
-- Without admin: keep the real folder at a short path such as `D:m` and, if wanted, link the usual location to it with `mklink /J`. Run builds from the short path.
+- Without admin: keep the real folder at a short path such as `D:\am` and, if wanted, link the usual location to it with `mklink /J`. Run builds from the short path.
 
 `react-native-gesture-handler`, `react-native-reanimated` and `react-native-worklets` are left out of the native build (`expo.autolinking.exclude` in `package.json`): the app does not use them and they are the longest paths. Animations use React Native's own `Animated`.
 
