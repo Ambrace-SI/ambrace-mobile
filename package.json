@@ -67,6 +67,8 @@
   "jest": {
     "preset": "jest-expo",
     "moduleNameMapper": {
+      "^@google/genai/web$": "@google/genai",
+      "^react-native-audio-api$": "react-native-audio-api/mock",
       "^@/(.*)$": "<rootDir>/src/$1"
     },
     "collectCoverageFrom": [
@@ -79,7 +81,10 @@
         "functions": 80,
         "branches": 75
       }
-    }
+    },
+    "setupFiles": [
+      "<rootDir>/src/test-helpers/jest-setup.ts"
+    ]
   },
   "expo": {
     "autolinking": {

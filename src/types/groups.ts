@@ -1,23 +1,4 @@
-/** Mirrors the backend's /api/v1/groups contract (ambrace-backend/app/schemas/group.py). */
-
-/** A group as its owner sees it in their list. */
-export type GroupSummary = {
-  group_id: string;
-  name: string;
-  class_level: number | null;
-  member_count: number;
-  join_code: string;
-  created_at: string;
-};
-
-export type GroupMember = {
-  student_id: string;
-  name: string;
-  class_level: number | null;
-  joined_at: string;
-};
-
-export type GroupDetail = GroupSummary & { members: GroupMember[] };
+/** Mirrors the student's side of the backend's /api/v1/groups contract (ambrace-backend/app/schemas/group.py). */
 
 /** What a student sees before joining. Never the roster. */
 export type InvitePreview = {
@@ -39,8 +20,3 @@ export type JoinedGroup = {
 
 /** The group just joined; already_member is true when nothing changed. */
 export type JoinGroupResult = JoinedGroup & { already_member: boolean };
-
-export type GroupCreate = { name: string; class_level?: number | null };
-
-export const GROUP_NAME_MAX_LENGTH = 60;
-export const MAX_MEMBERS_PER_GROUP = 200;

@@ -8,7 +8,7 @@
  * Page views, clicks, errors and screen recordings are captured by PostHog
  * itself (see `lib/analytics/posthog.ts`); the voice engine's own `voice_*`
  * measurements are listed there too. These are the moments only the app can
- * name. Every event also carries `app_version`, the build that sent it.
+ * name. PostHog adds the app version to every event itself.
  *
  * Never a name, an email, a school or anything a student said: who the
  * student is lives on their PostHog person (`identity.ts`), not on events.

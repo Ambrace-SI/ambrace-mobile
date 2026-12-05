@@ -68,9 +68,9 @@ function noteSent(sent: string | null): void {
  * is told only when it does not already know, that is on the first sign-in on
  * this browser and whenever a detail changes.
  *
- * If this browser still remembers a different student (their session ran out
- * rather than being signed out of), they are forgotten first. Otherwise two
- * students on a shared computer would share one visit and one recording.
+ * The previous student is forgotten when their session ends, by sign-out or
+ * by running out (see `watchAuthSession`), so two students on a shared phone
+ * never share one identity.
  */
 export function identifyStudent(me: Me, email: string | null): void {
   const properties = personProperties(me, email);

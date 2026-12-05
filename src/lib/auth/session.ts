@@ -39,6 +39,9 @@ export function watchAuthSession(): void {
       payload.event === "signedOut" ||
       payload.event === "tokenRefresh_failure"
     ) {
+      // A session that ran out never passes through leaveAmbrace, and the
+      // next student on this phone must not inherit this one's identity.
+      forgetStudent();
       useAuthStore.getState().setStatus("signedOut");
     }
   });
