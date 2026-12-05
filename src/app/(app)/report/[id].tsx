@@ -30,13 +30,19 @@ const DATE = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
 });
 
+/** Back returns to the screen that opened the report; this is its name. */
+const CAME_FROM: Record<string, string> = {
+  vivas: "Your vivas",
+  group: "your group",
+};
+
 /**
  * One viva's report: what went well, what is not secure yet, and what to
  * practise next. There is no score; the feedback is written from the
  * conversation and may still be being prepared when this opens.
  */
 export default function ReportScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
   const { colors } = useTheme();
   const {
@@ -160,7 +166,7 @@ export default function ReportScreen() {
         <Button variant="ember" label="Start another viva" onPress={home} />
       }
     >
-      <BackLink label="Home" onPress={home} />
+      <BackLink label={CAME_FROM[from ?? ""] ?? "Home"} />
       <ReportBody session={session} feedback={session.feedback} />
       {analyticsOn() ? (
         <FeedbackPrompt
@@ -173,10 +179,10 @@ export default function ReportScreen() {
 }
 
 function Frame({ children, fill }: { children: ReactNode; fill?: boolean }) {
-  const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   return (
     <Screen scroll={!fill}>
-      <BackLink label="Home" onPress={() => router.dismissTo("/")} />
+      <BackLink label={CAME_FROM[from ?? ""] ?? "Home"} />
       {children}
     </Screen>
   );
@@ -209,14 +215,53 @@ function ReportBody({
         </Text>
       </View>
 
-      <Text style={styles.overview}>{feedback.overview}</Text>
+      {assessed && staged.length > 0 ? (
+        <Section
+          title="Where you are on each idea"
+          subtitle="From this one conversation: Starting out → Building → Got it → Going further. Every idea can move along."
+        >
+          {staged.map((concept, index) => {
+            const reached = STAGES.indexOf(concept.stage!);
+            return (
+              <View
+                key={index}
+                style={[styles.concept, { borderColor: colors.rule }]}
+                accessible
+                accessibilityLabel={`${concept.concept}: ${STAGE_LABELS[concept.stage!]}`}
+              >
+                <Text style={styles.conceptName}>{concept.concept}</Text>
+                <View style={styles.stage}>
+                  <View style={styles.dots}>
+                    {STAGES.map((stage, at) => (
+                      <View
+                        key={stage}
+                        style={[
+                          styles.dot,
+                          {
+                            backgroundColor:
+                              at <= reached ? colors.foreground : colors.muted,
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+                  <Text variant="small" tone="muted">
+                    {STAGE_LABELS[concept.stage!]}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+          {untested.length > 0 ? (
+            <Text variant="small" tone="muted">
+              Not really tested this time:{" "}
+              {untested.map((concept) => concept.concept).join(", ")}
+            </Text>
+          ) : null}
+        </Section>
+      ) : null}
 
-      <View
-        style={[
-          styles.goal,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
+      <View style={[styles.goal, { backgroundColor: colors.card }]}>
         <View style={[styles.goalBar, { backgroundColor: colors.ember }]} />
         <View style={styles.goalText}>
           <Text variant="label" tone="muted">
@@ -225,6 +270,8 @@ function ReportBody({
           <Text variant="heading">{feedback.next_goal}</Text>
         </View>
       </View>
+
+      <Text style={styles.overview}>{feedback.overview}</Text>
 
       {assessed ? (
         <>
@@ -273,53 +320,6 @@ function ReportBody({
               </View>
             </View>
           ))}
-        </Section>
-      ) : null}
-
-      {assessed && staged.length > 0 ? (
-        <Section
-          title="Where you are on each idea"
-          subtitle="From this one conversation: Starting out → Building → Got it → Going further. Every idea can move along."
-        >
-          {staged.map((concept, index) => {
-            const reached = STAGES.indexOf(concept.stage!);
-            return (
-              <View
-                key={index}
-                style={[styles.concept, { borderColor: colors.border }]}
-                accessible
-                accessibilityLabel={`${concept.concept}: ${STAGE_LABELS[concept.stage!]}`}
-              >
-                <Text style={styles.conceptName}>{concept.concept}</Text>
-                <View style={styles.stage}>
-                  <View style={styles.dots}>
-                    {STAGES.map((stage, at) => (
-                      <View
-                        key={stage}
-                        style={[
-                          styles.dot,
-                          {
-                            borderColor: colors.foreground,
-                            backgroundColor:
-                              at <= reached ? colors.foreground : "transparent",
-                          },
-                        ]}
-                      />
-                    ))}
-                  </View>
-                  <Text variant="small" tone="muted">
-                    {STAGE_LABELS[concept.stage!]}
-                  </Text>
-                </View>
-              </View>
-            );
-          })}
-          {untested.length > 0 ? (
-            <Text variant="small" tone="muted">
-              Not really tested this time:{" "}
-              {untested.map((concept) => concept.concept).join(", ")}
-            </Text>
-          ) : null}
         </Section>
       ) : null}
 
@@ -398,12 +398,7 @@ function FeedbackPrompt({
   if (at === "closed") return null;
 
   return (
-    <View
-      style={[
-        styles.prompt,
-        { backgroundColor: colors.card, borderColor: colors.border },
-      ]}
-    >
+    <View style={[styles.prompt, { backgroundColor: colors.card }]}>
       {at === "thanks" ? (
         <Text tone="muted" accessibilityLiveRegion="polite">
           Thank you. That helps us make Ambrace better.
@@ -465,7 +460,6 @@ const styles = StyleSheet.create({
   },
   goal: {
     flexDirection: "row",
-    borderWidth: 1,
     borderRadius: radius.lg,
     overflow: "hidden",
   },
@@ -484,12 +478,11 @@ const styles = StyleSheet.create({
   },
   conceptName: { lineHeight: 22 },
   stage: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  dots: { flexDirection: "row", gap: 5 },
-  dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.5 },
+  dots: { flexDirection: "row", gap: 4 },
+  dot: { width: 22, height: 6, borderRadius: 3 },
   prompt: {
     gap: spacing.sm + 4,
     padding: spacing.md,
-    borderWidth: 1,
     borderRadius: radius.lg,
     marginTop: spacing.md,
   },

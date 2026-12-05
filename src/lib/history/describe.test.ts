@@ -40,6 +40,7 @@ describe("one row of the list", () => {
       id: "session-1",
       title: "Electricity",
       detail: "21 Nov",
+      recent: true,
       hasReport: true,
       whyNoReport: null,
     });
@@ -103,5 +104,25 @@ describe("searching", () => {
 
   test("no match is an empty list", () => {
     expect(found("geometry")).toEqual([]);
+  });
+});
+
+describe("which vivas count as this week", () => {
+  test("one from two days ago is recent", () => {
+    expect(
+      describeViva(viva({ started_at: "2026-11-19T12:00:00Z" }), NOW).recent,
+    ).toBe(true);
+  });
+
+  test("one from eight days ago is not", () => {
+    expect(
+      describeViva(viva({ started_at: "2026-11-13T11:00:00Z" }), NOW).recent,
+    ).toBe(false);
+  });
+
+  test("one with an unreadable date is not", () => {
+    expect(describeViva(viva({ started_at: "nonsense" }), NOW).recent).toBe(
+      false,
+    );
   });
 });

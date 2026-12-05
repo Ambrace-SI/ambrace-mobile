@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { OrbMark } from "@/components/app/orb-mark";
 import { Button } from "@/components/ui/button";
 import { Notice, Skeleton, toast } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/fields";
@@ -58,7 +59,7 @@ export default function HistoryScreen() {
   }, [vivas, typed]);
 
   const open = (row: VivaRow) => {
-    if (row.hasReport) router.push(reportPath(row.id) as Href);
+    if (row.hasReport) router.push(`${reportPath(row.id)}?from=vivas` as Href);
     else if (row.whyNoReport) toast.info(row.whyNoReport);
   };
 
@@ -124,11 +125,29 @@ export default function HistoryScreen() {
         : "No viva matches that."}
     </Text>
   ) : (
-    <Text tone="muted">
-      Your reports collect here after each viva, so you can see how you&apos;re
-      improving.
-    </Text>
+    <View style={styles.empty}>
+      <OrbMark
+        size={72}
+        color={colors.foreground}
+        quiet={colors.mutedForeground}
+        surface={colors.background}
+      />
+      <Text tone="muted" center>
+        Your reports collect here after each viva, so you can see how
+        you&apos;re improving.
+      </Text>
+      <Button
+        label="Start your first viva"
+        onPress={() => router.navigate("/")}
+      />
+    </View>
   );
+
+  // "This week" and "Earlier" are only worth saying when the list has both.
+  const grouped =
+    !typed.trim() &&
+    rows.some((row) => row.recent) &&
+    rows.some((row) => !row.recent);
 
   const footer = history.hasNextPage ? (
     <Button
@@ -170,45 +189,51 @@ export default function HistoryScreen() {
             }}
           />
         }
-        renderItem={({ item }) => (
-          <View
-            style={[
-              styles.row,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${item.title}, ${item.detail}`}
-              accessibilityHint={
-                item.hasReport ? "Opens the report" : undefined
-              }
-              onPress={() => open(item)}
-              style={({ pressed }) => [
-                styles.rowMain,
-                { opacity: pressed ? 0.7 : 1 },
-              ]}
-            >
-              <Text variant="heading" numberOfLines={2}>
-                {item.title}
+        renderItem={({ item, index }) => (
+          <>
+            {grouped && item.recent !== rows[index - 1]?.recent ? (
+              <Text
+                variant="label"
+                tone="muted"
+                accessibilityRole="header"
+                style={index > 0 && styles.later}
+              >
+                {item.recent ? "This week" : "Earlier"}
               </Text>
-              <Text variant="small" tone="muted">
-                {item.detail}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`More options for ${item.title}`}
-              onPress={() => setAction({ kind: "menu", row: item })}
-              style={styles.more}
-            >
-              <Feather
-                name="more-vertical"
-                size={20}
-                color={colors.mutedForeground}
-              />
-            </Pressable>
-          </View>
+            ) : null}
+            <View style={[styles.row, { backgroundColor: colors.card }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${item.title}, ${item.detail}`}
+                accessibilityHint={
+                  item.hasReport ? "Opens the report" : undefined
+                }
+                android_ripple={{ color: colors.pill }}
+                onPress={() => open(item)}
+                onLongPress={() => setAction({ kind: "menu", row: item })}
+                style={styles.rowMain}
+              >
+                <Text variant="heading" numberOfLines={2}>
+                  {item.title}
+                </Text>
+                <Text variant="small" tone="muted">
+                  {item.detail}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`More options for ${item.title}`}
+                onPress={() => setAction({ kind: "menu", row: item })}
+                style={styles.more}
+              >
+                <Feather
+                  name="more-vertical"
+                  size={20}
+                  color={colors.mutedForeground}
+                />
+              </Pressable>
+            </View>
+          </>
         )}
       />
 
@@ -279,9 +304,11 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
     borderRadius: radius.lg,
+    overflow: "hidden",
   },
+  later: { marginTop: spacing.md },
+  empty: { alignItems: "stretch", gap: spacing.md, marginTop: spacing.lg },
   rowMain: {
     flex: 1,
     gap: 2,

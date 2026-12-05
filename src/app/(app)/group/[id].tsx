@@ -90,7 +90,7 @@ export default function GroupScreen() {
   const act = (assignment: StudentAssignment) => {
     if (assignment.status === "done") {
       if (assignment.session_id)
-        router.push(reportPath(assignment.session_id) as Href);
+        router.push(`${reportPath(assignment.session_id)}?from=group` as Href);
       return;
     }
     useVivaLaunch.getState().setLastError(null);

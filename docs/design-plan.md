@@ -2,8 +2,10 @@
 
 Written 2026-12-06 after looking at every tab, a report and a sheet on the
 Android emulator (dark theme) and checking the Expo SDK 58 documentation.
-Status: D1 (foundations, floating bar), D2 (Home, chapter flow) and D3 (live
-viva) are built under AMBRACE-101; D4 to D7 are still to do. In D3 the time
+Status: D1 (foundations, floating bar), D2 (Home, chapter flow), D3 (live
+viva) and D4 (report, Your vivas) are built under AMBRACE-101; D5 to D7 are
+still to do. Your vivas rows cannot show subject, length or stage until the
+history API returns them. In D3 the time
 left is a thin line under the chapter name, not a ring: a ring needs a drawing
 library the app does not otherwise use. Motion uses React Native's own
 `Animated`, so `react-native-reanimated` in section 5 was not added.

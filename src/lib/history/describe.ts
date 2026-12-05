@@ -6,6 +6,8 @@ export type VivaRow = {
   title: string;
   /** The small line under the title: when, and whether it was cut short. */
   detail: string;
+  /** Taken in the last seven days: the list sets these apart from older ones. */
+  recent: boolean;
   /** Only a finished viva has a report to open. */
   hasReport: boolean;
   /** What to tell a student who presses a viva that has no report. */
@@ -48,16 +50,20 @@ const WHY_NO_REPORT: Record<string, string> = {
   in_progress: "This viva is still in progress. Its report comes at the end.",
 };
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 export function describeViva(
   viva: VivaSessionSummary,
   now = new Date(),
 ): VivaRow {
+  const started = new Date(viva.started_at).getTime();
   return {
     id: viva.viva_session_id,
     title: viva.title.trim() || viva.topic.trim() || "Untitled viva",
     detail: [formatVivaDate(viva.started_at, now), outcome(viva)]
       .filter(Boolean)
       .join(" · "),
+    recent: now.getTime() - started < WEEK_MS,
     hasReport: viva.status === "completed",
     whyNoReport: WHY_NO_REPORT[viva.status] ?? null,
   };
