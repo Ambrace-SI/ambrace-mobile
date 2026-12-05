@@ -14,7 +14,7 @@ import { OrbMark } from "@/components/app/orb-mark";
 import { Button } from "@/components/ui/button";
 import { Notice, Skeleton, toast } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/fields";
-import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
+import { ConfirmSheet, Sheet, SheetActions } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { reportPath } from "@/lib/auth/routes";
 import {
@@ -275,12 +275,9 @@ export default function HistoryScreen() {
           returnKeyType="done"
           onSubmitEditing={saveName}
         />
-        <Button label="Save" disabled={!draft.trim()} onPress={saveName} />
-        <Button
-          variant="ghost"
-          label="Cancel"
-          onPress={() => setAction(null)}
-        />
+        <SheetActions onCancel={() => setAction(null)}>
+          <Button label="Save" disabled={!draft.trim()} onPress={saveName} />
+        </SheetActions>
       </Sheet>
 
       <ConfirmSheet

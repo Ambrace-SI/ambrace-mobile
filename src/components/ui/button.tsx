@@ -26,6 +26,8 @@ export type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   icon?: ReactNode;
   style?: StyleProp<ViewStyle>;
   compact?: boolean;
+  /** A quiet button whose action removes or ends something. */
+  tone?: "danger";
 };
 
 export function Button({
@@ -37,6 +39,7 @@ export function Button({
   disabled,
   style,
   compact,
+  tone,
   ...rest
 }: ButtonProps) {
   const { colors, scheme } = useTheme();
@@ -55,7 +58,7 @@ export function Button({
     primary: colors.primaryForeground,
     ember: colors.emberForeground,
     secondary: colors.foreground,
-    ghost: colors.foreground,
+    ghost: tone === "danger" ? colors.destructive : colors.foreground,
     danger: colors.background,
   }[variant];
 

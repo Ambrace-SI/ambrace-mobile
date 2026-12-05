@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/chips";
 import { Notice, toast } from "@/components/ui/feedback";
 import { PasswordField, TextField } from "@/components/ui/fields";
-import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
+import { ConfirmSheet, Sheet, SheetActions } from "@/components/ui/sheet";
 import { BackLink } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { httpStatus } from "@/lib/api/errors";
@@ -34,7 +34,7 @@ import {
   type ProfileErrors,
 } from "@/lib/onboarding/profile-form";
 import { useTheme, type ThemePreference } from "@/theme/theme";
-import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
+import { fonts, MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 import {
   BOARD_LABELS,
   BOARDS,
@@ -44,19 +44,37 @@ import {
 
 type Field = "name" | "phone" | "class" | "board" | "school" | "address";
 
-const FIELDS: Record<Field, { label: string; hint: string }> = {
-  name: { label: "Name", hint: "Your examiner will greet you by this name." },
+const FIELDS: Record<Field, { label: string; title: string; hint: string }> = {
+  name: {
+    label: "Name",
+    title: "Change your name",
+    hint: "Your examiner will greet you by this name.",
+  },
   phone: {
     label: "WhatsApp / phone number",
+    title: "Change your number",
     hint: "We use it to reach you about your account.",
   },
   class: {
     label: "Class",
+    title: "Change your class",
     hint: "Your next viva will offer this class's subjects. Past reports stay as they are.",
   },
-  board: { label: "Board", hint: "Press your board again to clear it." },
-  school: { label: "School", hint: "Leave it empty to remove it." },
-  address: { label: "School address", hint: "Leave it empty to remove it." },
+  board: {
+    label: "Board",
+    title: "Choose your board",
+    hint: "Press your board again to clear it.",
+  },
+  school: {
+    label: "School",
+    title: "Change your school",
+    hint: "Leave it empty to remove it.",
+  },
+  address: {
+    label: "School address",
+    title: "Change your school address",
+    hint: "Leave it empty to remove it.",
+  },
 };
 
 const THEMES: { value: ThemePreference; label: string; detail: string }[] = [
@@ -66,7 +84,7 @@ const THEMES: { value: ThemePreference; label: string; detail: string }[] = [
 ];
 
 /** The student's own details, how the app looks, and the way out. */
-export default function SettingsScreen() {
+export default function ProfileScreen() {
   const { colors, preference, setPreference } = useTheme();
   const { data: me } = useMe();
   const account = useSignInAccount();
@@ -83,9 +101,23 @@ export default function SettingsScreen() {
     >
       <ScrollView contentContainerStyle={styles.content}>
         <BackLink label="Home" />
-        <Text variant="display" accessibilityRole="header">
-          Settings
-        </Text>
+        <View style={styles.who}>
+          <View style={[styles.avatar, { backgroundColor: colors.muted }]}>
+            <Text variant="title">
+              {(profile?.name.trim().charAt(0) ?? "").toLocaleUpperCase()}
+            </Text>
+          </View>
+          <View style={styles.whoText}>
+            <Text variant="title" accessibilityRole="header" numberOfLines={2}>
+              {profile?.name ?? "Your profile"}
+            </Text>
+            {profile?.class_level != null ? (
+              <Text variant="small" tone="muted">
+                Class {profile.class_level}
+              </Text>
+            ) : null}
+          </View>
+        </View>
 
         {profile ? (
           <Group title="Profile" detail="What your examiner knows about you.">
@@ -129,68 +161,64 @@ export default function SettingsScreen() {
           </Group>
         ) : null}
 
-        <Group title="Appearance" detail="How Ambrace looks on this device.">
-          <View accessibilityRole="radiogroup" accessibilityLabel="Theme">
-            {THEMES.map((theme, index) => {
+        <View style={styles.group}>
+          <Text variant="heading" accessibilityRole="header">
+            Appearance
+          </Text>
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Theme"
+            style={[styles.themes, { backgroundColor: colors.muted }]}
+          >
+            {THEMES.map((theme) => {
               const selected = preference === theme.value;
               return (
                 <Pressable
-                  key={theme.value}
+                  // Drawn afresh when chosen: Android loses the rounded
+                  // corners of a fill added to a view already on screen.
+                  key={`${theme.value}-${selected}`}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
                   accessibilityLabel={`${theme.label}. ${theme.detail}`}
                   onPress={() => setPreference(theme.value)}
-                  style={({ pressed }) => [
-                    styles.row,
-                    index < THEMES.length - 1 && {
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: colors.border,
-                    },
-                    { opacity: pressed ? 0.7 : 1 },
+                  style={[
+                    styles.theme,
+                    selected && { backgroundColor: colors.background },
                   ]}
                 >
-                  <View style={styles.rowText}>
-                    <Text>{theme.label}</Text>
-                    <Text variant="small" tone="muted">
-                      {theme.detail}
-                    </Text>
-                  </View>
-                  <View
-                    style={[styles.radio, { borderColor: colors.foreground }]}
+                  <Text
+                    variant="small"
+                    tone={selected ? "default" : "muted"}
+                    style={selected && styles.themeOn}
                   >
-                    {selected ? (
-                      <View
-                        style={[
-                          styles.radioDot,
-                          { backgroundColor: colors.foreground },
-                        ]}
-                      />
-                    ) : null}
-                  </View>
+                    {theme.label}
+                  </Text>
                 </Pressable>
               );
             })}
           </View>
-        </Group>
+        </View>
 
-        <Group title="Account" detail="How you sign in, and the way out.">
+        <Group title="Account" detail="How you sign in.">
           <Row label="Email" value={account.data?.email ?? "Not available"} />
           {account.data?.method === "google" ? (
-            <Row label="Google" value="Connected" />
+            <Row label="Google" value="Connected" last />
           ) : (
             <Row
               label="Password"
               value="Change password"
               onPress={() => setChangingPassword(true)}
+              last
             />
           )}
-          <Row
-            label="Your reports stay in your account."
-            value="Sign out"
-            onPress={() => setConfirmingSignOut(true)}
-            last
-          />
         </Group>
+
+        <Button
+          variant="ghost"
+          label="Sign out"
+          tone="danger"
+          onPress={() => setConfirmingSignOut(true)}
+        />
 
         <Text variant="small" tone="muted" center>
           Ambrace {Application.nativeApplicationVersion ?? ""}
@@ -244,12 +272,7 @@ function Group({
           {detail}
         </Text>
       </View>
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
+      <View style={[styles.card, { backgroundColor: colors.card }]}>
         {children}
       </View>
     </View>
@@ -274,14 +297,14 @@ function Row({
       accessibilityLabel={`${label}: ${value ?? "not added"}`}
       accessibilityHint={onPress ? "Opens to change" : undefined}
       disabled={!onPress}
+      android_ripple={{ color: colors.pill }}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.row,
         !last && {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.border,
+          borderBottomColor: colors.rule,
         },
-        { opacity: pressed ? 0.7 : 1 },
       ]}
     >
       <View style={styles.rowText}>
@@ -319,7 +342,7 @@ function EditSheet({
   );
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
-  const { label, hint } = FIELDS[field];
+  const { label, title, hint } = FIELDS[field];
   const set = (change: Partial<ProfileDraft>) => {
     setDraft((current) => ({ ...current, ...change }));
     setErrors({});
@@ -353,7 +376,7 @@ function EditSheet({
   };
 
   return (
-    <Sheet visible onClose={onClose} title={label} description={hint}>
+    <Sheet visible onClose={onClose} title={title} description={hint}>
       {failure ? <Notice tone="danger">{failure}</Notice> : null}
       {field === "name" ? (
         <TextField
@@ -420,13 +443,14 @@ function EditSheet({
           autoFocus
         />
       )}
-      <Button
-        label="Save"
-        busyLabel="Saving…"
-        busy={save.isPending}
-        onPress={submit}
-      />
-      <Button variant="ghost" label="Cancel" onPress={onClose} />
+      <SheetActions onCancel={onClose}>
+        <Button
+          label="Save"
+          busyLabel="Saving…"
+          busy={save.isPending}
+          onPress={submit}
+        />
+      </SheetActions>
     </Sheet>
   );
 }
@@ -485,13 +509,14 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
         autoComplete="new-password"
       />
       <PasswordChecklist password={next} />
-      <Button
-        label="Change password"
-        busyLabel="Changing…"
-        busy={busy}
-        onPress={() => void submit()}
-      />
-      <Button variant="ghost" label="Cancel" onPress={onClose} />
+      <SheetActions onCancel={onClose}>
+        <Button
+          label="Change password"
+          busyLabel="Changing…"
+          busy={busy}
+          onPress={() => void submit()}
+        />
+      </SheetActions>
     </Sheet>
   );
 }
@@ -500,7 +525,25 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.lg, gap: spacing.lg },
   group: { gap: spacing.sm + 4 },
-  card: { borderWidth: 1, borderRadius: radius.lg, overflow: "hidden" },
+  card: { borderRadius: radius.lg, overflow: "hidden" },
+  who: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  whoText: { flex: 1, gap: 2 },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  themes: { flexDirection: "row", padding: 4, borderRadius: radius.pill },
+  theme: {
+    flex: 1,
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  themeOn: { fontFamily: fonts.bodySemiBold },
   row: {
     minHeight: MIN_TOUCH_TARGET + 12,
     flexDirection: "row",
@@ -510,13 +553,4 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 2,
   },
   rowText: { flex: 1, gap: 2 },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  radioDot: { width: 10, height: 10, borderRadius: 5 },
 });

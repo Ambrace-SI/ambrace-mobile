@@ -158,6 +158,7 @@ export default function GroupScreen() {
       <Button
         variant="ghost"
         label="Leave this group"
+        tone="danger"
         onPress={() => setConfirming(true)}
         style={styles.leave}
       />
