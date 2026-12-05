@@ -39,9 +39,10 @@ import {
 import { describeStartError } from "@/lib/viva/start-error";
 import { logVoiceSummary } from "@/lib/viva/voice-summary";
 import { useTheme } from "@/theme/theme";
-import { MIN_TOUCH_TARGET, spacing } from "@/theme/tokens";
+import { spacing } from "@/theme/tokens";
 import {
   DEFAULT_VOICE,
+  MicrophoneState,
   SessionState,
   type VivaStartResponse,
 } from "@/types/viva";
@@ -103,6 +104,7 @@ export default function VivaScreen() {
   const ended = moment === "completed" || moment === "error";
   const over = ended || moment === "leaving";
   const canSpeak = !over && moment !== "concluding";
+  const connecting = moment === "connecting";
   const unheard = useMicrophoneUnheard(moment === "listening");
 
   const { sessionId, requestConclusion, error } = session;
@@ -258,7 +260,7 @@ export default function VivaScreen() {
       <Screen scroll={false}>
         {moment === "completed" ? (
           <StatePanel
-            label="Viva finished"
+            label="Well done"
             title="Opening your report…"
             action={
               sessionId
@@ -297,56 +299,63 @@ export default function VivaScreen() {
     <Screen
       scroll={false}
       footer={
-        <View style={styles.controls}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              session.isMuted ? "Unmute microphone" : "Mute microphone"
-            }
-            accessibilityState={{
-              selected: session.isMuted,
-              disabled: !canSpeak || moment === "connecting",
-            }}
-            disabled={!canSpeak || moment === "connecting"}
-            onPress={session.toggleMute}
-            style={({ pressed }) => [
-              styles.mute,
-              {
-                borderColor: session.isMuted ? colors.ember : colors.border,
-                backgroundColor: pressed ? colors.muted : colors.card,
-                opacity: !canSpeak || moment === "connecting" ? 0.45 : 1,
-              },
-            ]}
-          >
-            <Feather
-              name={session.isMuted ? "mic-off" : "mic"}
-              size={22}
-              color={session.isMuted ? colors.emberText : colors.foreground}
-            />
-          </Pressable>
-          <Button
-            variant="secondary"
-            style={styles.finish}
-            label={
-              moment === "connecting" ? "Cancel" : "Finish and get my report"
-            }
-            busy={moment === "concluding" || ending}
-            busyLabel={
-              moment === "concluding" ? "Preparing your report" : "One moment"
-            }
-            disabled={!canSpeak}
-            onPress={() => void end()}
-          />
-        </View>
+        moment === "concluding" ? (
+          // The end is what a student remembers: no controls, only kind words.
+          <View style={styles.closing} accessibilityLiveRegion="polite">
+            <Text variant="subtitle" center>
+              Well done.
+            </Text>
+            <Text variant="small" tone="muted" center>
+              Your examiner is wrapping up. Your report opens next.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.controls}>
+            <View style={styles.side} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                session.isMuted ? "Unmute microphone" : "Mute microphone"
+              }
+              accessibilityState={{
+                selected: session.isMuted,
+                disabled: !canSpeak || connecting,
+              }}
+              disabled={!canSpeak || connecting}
+              android_ripple={{ color: colors.pill, borderless: true }}
+              onPress={session.toggleMute}
+              style={[
+                styles.mute,
+                {
+                  borderColor: session.isMuted ? colors.ember : "transparent",
+                  backgroundColor: colors.muted,
+                  opacity: !canSpeak || connecting ? 0.45 : 1,
+                },
+              ]}
+            >
+              <Feather
+                name={session.isMuted ? "mic-off" : "mic"}
+                size={28}
+                color={session.isMuted ? colors.emberText : colors.foreground}
+              />
+            </Pressable>
+            <View style={styles.side}>
+              <Button
+                compact
+                variant="ghost"
+                label={connecting ? "Cancel" : "Finish"}
+                busy={ending}
+                busyLabel="One moment"
+                disabled={!canSpeak}
+                onPress={() => (connecting ? void end() : setConfirmEnd(true))}
+              />
+            </View>
+          </View>
+        )
       }
     >
       <View style={styles.header}>
-        <Text
-          variant="label"
-          tone="muted"
-          numberOfLines={1}
-          style={styles.scope}
-        >
+        <Text variant="small" tone="muted" numberOfLines={1}>
           {scope}
         </Text>
         {phase === "live" ? (
@@ -355,7 +364,7 @@ export default function VivaScreen() {
       </View>
 
       <View style={styles.stage}>
-        <VoiceOrb moment={moment} />
+        <VoiceOrb moment={moment} size={200} />
         <Text variant="label" tone="muted" accessibilityLiveRegion="polite">
           {MOMENT_LABELS[moment]}
         </Text>
@@ -388,9 +397,20 @@ export default function VivaScreen() {
         ) : null}
       </View>
 
-      <View style={styles.captions}>
-        <LiveCaptions transcripts={session.transcripts} />
-      </View>
+      {connecting ? (
+        <View style={styles.checks}>
+          <ReadyCheck done={phase === "live"} label="Setting up your viva" />
+          <ReadyCheck
+            done={session.microphoneState === MicrophoneState.ACTIVE}
+            label="Turning on your microphone"
+          />
+          <ReadyCheck done={false} label="Bringing in your examiner" />
+        </View>
+      ) : (
+        <View style={styles.captions}>
+          <LiveCaptions transcripts={session.transcripts} />
+        </View>
+      )}
 
       <ConfirmSheet
         visible={confirmEnd && canSpeak}
@@ -408,13 +428,36 @@ export default function VivaScreen() {
   );
 }
 
+/** One step of getting the room ready, so the wait says what it is waiting for. */
+function ReadyCheck({ done, label }: { done: boolean; label: string }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}: ${done ? "done" : "in progress"}`}
+      style={styles.check}
+    >
+      <Feather
+        name={done ? "check-circle" : "circle"}
+        size={18}
+        color={done ? colors.foreground : colors.mutedForeground}
+      />
+      <Text variant="small" tone={done ? "default" : "muted"}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 /**
- * Time left, kept small and out of the way: a large countdown turns a
- * conversation into a race. It gains words for the last two minutes so colour
- * is never the only signal. At zero the examiner is asked to wrap up.
+ * Time left as a thin line that shortens: a large countdown turns a
+ * conversation into a race. The number appears, with words, only for the last
+ * two minutes, so colour is never the only signal. At zero the examiner is
+ * asked to wrap up.
  */
 function SessionClock({ onTimeLimit }: { onTimeLimit: () => void }) {
-  const { formattedTime, isWarning, isUrgent } = useSessionTimer(onTimeLimit);
+  const { formattedTime, progress, isWarning, isUrgent } =
+    useSessionTimer(onTimeLimit);
   const { colors } = useTheme();
   const color = isUrgent
     ? colors.destructive
@@ -422,38 +465,60 @@ function SessionClock({ onTimeLimit }: { onTimeLimit: () => void }) {
       ? colors.warning
       : colors.mutedForeground;
   return (
-    <Text
-      variant="label"
+    <View
+      accessible
       accessibilityRole="timer"
       accessibilityLabel={`Time left ${formattedTime}`}
-      style={[styles.clock, { color }]}
+      style={styles.clock}
     >
-      {isWarning ? `${isUrgent ? "Ending soon" : "Almost time"}  ` : ""}
-      {formattedTime}
-    </Text>
+      {isWarning ? (
+        <Text variant="label" style={[styles.clockWords, { color }]}>
+          {isUrgent ? "Ending soon" : "Almost time"} {formattedTime}
+        </Text>
+      ) : null}
+      <View style={[styles.track, { backgroundColor: colors.muted }]}>
+        <View
+          style={[
+            styles.left,
+            {
+              backgroundColor: color,
+              width: `${Math.max(0, Math.min(100, progress))}%`,
+            },
+          ]}
+        />
+      </View>
+    </View>
   );
 }
 
+const MUTE_SIZE = 76;
+
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.md,
-  },
-  scope: { flex: 1 },
-  clock: { fontVariant: ["tabular-nums"] },
-  stage: { alignItems: "center", gap: spacing.md, paddingTop: spacing.lg },
+  header: { gap: spacing.sm },
+  clock: { gap: spacing.xs },
+  clockWords: { fontVariant: ["tabular-nums"] },
+  track: { height: 3, borderRadius: 2, overflow: "hidden" },
+  left: { height: 3, borderRadius: 2 },
+  stage: { alignItems: "center", gap: spacing.md, paddingTop: spacing.xl },
   note: { maxWidth: 320 },
+  checks: {
+    flex: 1,
+    alignSelf: "center",
+    justifyContent: "center",
+    gap: spacing.sm + 4,
+  },
+  check: { flexDirection: "row", alignItems: "center", gap: spacing.sm + 4 },
   captions: { flex: 1, justifyContent: "flex-end", paddingTop: spacing.lg },
-  controls: { flexDirection: "row", alignItems: "center", gap: spacing.sm + 4 },
+  closing: { gap: spacing.xs, paddingVertical: spacing.md },
+  controls: { flexDirection: "row", alignItems: "center" },
+  side: { flex: 1, alignItems: "flex-end" },
   mute: {
-    width: MIN_TOUCH_TARGET + 4,
-    height: MIN_TOUCH_TARGET + 4,
-    borderRadius: (MIN_TOUCH_TARGET + 4) / 2,
-    borderWidth: 1,
+    width: MUTE_SIZE,
+    height: MUTE_SIZE,
+    borderRadius: MUTE_SIZE / 2,
+    borderWidth: 2,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
-  finish: { flex: 1 },
 });
