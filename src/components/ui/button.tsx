@@ -1,3 +1,4 @@
+import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -38,13 +39,15 @@ export function Button({
   compact,
   ...rest
 }: ButtonProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const inactive = disabled || busy;
+  const { onPress, ...others } = rest;
 
+  // Filled buttons are the main action of a screen; the rest stay quiet.
   const background = {
     primary: colors.primary,
     ember: colors.ember,
-    secondary: colors.card,
+    secondary: colors.muted,
     ghost: "transparent",
     danger: colors.destructive,
   }[variant];
@@ -61,14 +64,28 @@ export function Button({
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
-      {...rest}
+      {...others}
+      android_ripple={{
+        color:
+          scheme === "dark" && variant !== "primary" && variant !== "ember"
+            ? "rgba(255,255,255,0.14)"
+            : "rgba(11,11,16,0.14)",
+      }}
+      onPress={(event) => {
+        // A light tap under the finger for the actions that matter. Phones
+        // with touch feedback switched off stay silent.
+        if (variant === "primary" || variant === "ember")
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+            () => {},
+          );
+        onPress?.(event);
+      }}
       style={({ pressed }) => [
         styles.base,
         compact && styles.compact,
         {
           backgroundColor: background,
-          borderColor: variant === "secondary" ? colors.border : "transparent",
-          opacity: inactive ? 0.5 : pressed ? 0.85 : 1,
+          opacity: inactive ? 0.45 : pressed ? 0.92 : 1,
         },
         style,
       ]}
@@ -89,10 +106,11 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 52,
+    minHeight: 56,
     paddingHorizontal: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: 1,
+    borderRadius: radius.pill,
+    // Keeps the press ripple inside the rounded shape.
+    overflow: "hidden",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -100,8 +118,7 @@ const styles = StyleSheet.create({
   },
   compact: {
     minHeight: MIN_TOUCH_TARGET,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    paddingHorizontal: spacing.md + 4,
   },
   compactLabel: { fontSize: 15 },
   labelWrap: { flexShrink: 1 },

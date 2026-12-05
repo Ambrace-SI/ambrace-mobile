@@ -1,72 +1,42 @@
-import { Feather } from "@expo/vector-icons";
+import { BlurTargetView } from "expo-blur";
 import { Tabs } from "expo-router/js-tabs";
-import type { ColorValue } from "react-native";
+import { type ComponentRef, useRef } from "react";
+import { StyleSheet, View } from "react-native";
 
+import { FloatingTabBar } from "@/components/app/tab-bar";
 import { usePendingAssigned } from "@/lib/groups/use-groups";
 import { useTheme } from "@/theme/theme";
-import { fonts } from "@/theme/tokens";
-
-type IconName = React.ComponentProps<typeof Feather>["name"];
-
-function icon(name: IconName) {
-  return function TabIcon({
-    color,
-    size,
-  }: {
-    color: ColorValue;
-    size: number;
-  }) {
-    return <Feather name={name} color={color as string} size={size} />;
-  };
-}
 
 /**
- * The four places a student goes, always one tap away at the bottom of the
- * screen: start a viva, past vivas, groups, and their own settings.
+ * The three places a student goes, one tap away at the bottom of the screen:
+ * start a viva, past vivas, and groups.
+ *
+ * The bar is drawn outside the navigator, over the screens, so that the
+ * screens can be the thing it blurs.
  */
 export default function TabsLayout() {
   const { colors } = useTheme();
   const waiting = usePendingAssigned().length;
+  const screens = useRef<ComponentRef<typeof View>>(null);
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.foreground,
-        tabBarInactiveTintColor: colors.mutedForeground,
-        tabBarStyle: {
-          backgroundColor: colors.background,
-          borderTopColor: colors.border,
-        },
-        tabBarLabelStyle: { fontFamily: fonts.bodyMedium, fontSize: 12 },
-        tabBarHideOnKeyboard: true,
-        sceneStyle: { backgroundColor: colors.background },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "Home",
-          tabBarIcon: icon("home"),
-          tabBarBadge: waiting > 0 ? waiting : undefined,
-          tabBarBadgeStyle: {
-            backgroundColor: colors.ember,
-            color: colors.emberForeground,
-          },
-        }}
-      />
-      <Tabs.Screen
-        name="history"
-        options={{ title: "Your vivas", tabBarIcon: icon("clock") }}
-      />
-      <Tabs.Screen
-        name="groups"
-        options={{ title: "Groups", tabBarIcon: icon("users") }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{ title: "Settings", tabBarIcon: icon("settings") }}
-      />
-    </Tabs>
+    <View style={styles.flex}>
+      <BlurTargetView ref={screens} style={styles.flex}>
+        <Tabs
+          tabBar={() => null}
+          screenOptions={{
+            headerShown: false,
+            sceneStyle: { backgroundColor: colors.background },
+          }}
+        >
+          <Tabs.Screen name="index" options={{ title: "Home" }} />
+          <Tabs.Screen name="history" options={{ title: "Your vivas" }} />
+          <Tabs.Screen name="groups" options={{ title: "Groups" }} />
+        </Tabs>
+      </BlurTargetView>
+      <FloatingTabBar blurTarget={screens} waiting={waiting} />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({ flex: { flex: 1 } });

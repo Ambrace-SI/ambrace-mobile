@@ -7,22 +7,25 @@ import {
 import { useTheme } from "@/theme/theme";
 import { fonts } from "@/theme/tokens";
 
-type Variant = "display" | "title" | "heading" | "body" | "small" | "label";
+type Variant =
+  "display" | "title" | "subtitle" | "heading" | "body" | "small" | "label";
 type Tone = "default" | "muted" | "ember" | "danger" | "success" | "inverse";
 
 const VARIANTS: Record<Variant, TextStyle> = {
-  display: { fontFamily: fonts.heading, fontSize: 30, lineHeight: 38 },
+  display: {
+    fontFamily: fonts.heading,
+    fontSize: 32,
+    lineHeight: 40,
+    letterSpacing: -0.5,
+  },
   title: { fontFamily: fonts.heading, fontSize: 24, lineHeight: 32 },
+  subtitle: { fontFamily: fonts.heading, fontSize: 20, lineHeight: 27 },
   heading: { fontFamily: fonts.bodySemiBold, fontSize: 17, lineHeight: 24 },
   body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 24 },
   small: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
-  label: {
-    fontFamily: fonts.bodyMedium,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
+  // A quiet name for the block below it. Sentence case: capitals on every
+  // block shout, and are slower to read.
+  label: { fontFamily: fonts.bodySemiBold, fontSize: 13, lineHeight: 18 },
 };
 
 export type AppTextProps = TextProps & {

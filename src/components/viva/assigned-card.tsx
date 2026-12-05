@@ -41,12 +41,7 @@ export function AssignedCard({
     .join(" · ");
 
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.card, borderColor: colors.border },
-      ]}
-    >
+    <View style={[styles.card, { backgroundColor: colors.card }]}>
       <View style={styles.text}>
         <Text variant="heading" numberOfLines={2}>
           {assignment.title}
@@ -57,7 +52,7 @@ export function AssignedCard({
       </View>
       <Button
         compact
-        variant={assignment.status === "done" ? "secondary" : "ember"}
+        variant={assignment.status === "done" ? "secondary" : "primary"}
         label={actionLabel}
         accessibilityLabel={`${actionLabel}: ${assignment.title}`}
         onPress={onAction}
@@ -71,8 +66,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    padding: spacing.md,
-    borderWidth: 1,
+    paddingVertical: spacing.md - 2,
+    paddingLeft: spacing.md + 2,
+    paddingRight: spacing.md - 2,
     borderRadius: radius.lg,
   },
   text: { flex: 1, gap: 2 },

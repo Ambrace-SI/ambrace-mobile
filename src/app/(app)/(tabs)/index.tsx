@@ -1,27 +1,34 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { AssignedCard } from "@/components/viva/assigned-card";
-import {
-  ChapterSheet,
-  SubjectSheet,
-  TopicsSheet,
-} from "@/components/viva/choice-sheets";
+import { OrbMark } from "@/components/app/orb-mark";
 import { Button } from "@/components/ui/button";
 import { Notice, Skeleton } from "@/components/ui/feedback";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
+import { AssignedCard } from "@/components/viva/assigned-card";
+import { ChapterFlow } from "@/components/viva/chapter-flow";
 import { usePendingAssigned } from "@/lib/groups/use-groups";
 import { useMe } from "@/lib/hooks/use-me";
-import { useVivaSetup, type VivaSetup } from "@/lib/hooks/use-viva-setup";
+import { useVivaSetup } from "@/lib/hooks/use-viva-setup";
 import { useVivaLaunch, type VivaLaunch } from "@/lib/viva/launch";
+import {
+  type RecentChapter,
+  useRecentChapters,
+} from "@/lib/viva/recent-chapters";
 import { useTheme } from "@/theme/theme";
 import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 import { BOARD_LABELS, type Profile } from "@/types/profile";
 
 const ASSIGNED_SHOWN = 3;
+const RECENT_SHOWN = 2;
+
+const DAY = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+});
 
 export default function HomeScreen() {
   const { data: me } = useMe();
@@ -29,20 +36,30 @@ export default function HomeScreen() {
 
   if (!profile || profile.class_level === null) {
     return (
-      <Screen>
+      <Screen tabs edges={["top"]}>
         <View
           accessibilityRole="progressbar"
           accessibilityLabel="Getting ready"
         >
-          <Skeleton style={{ height: 96 }} />
+          <Skeleton style={{ height: 72 }} />
         </View>
-        <Skeleton style={{ height: 220 }} />
+        <Skeleton style={{ height: 200, borderRadius: radius.xl }} />
       </Screen>
     );
   }
   return <Home profile={profile} classLevel={profile.class_level} />;
 }
 
+/** "kaushal test" greets as "Kaushal": a name typed in a hurry still reads as a name. */
+function firstNameOf(name: string): string {
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  return first.charAt(0).toLocaleUpperCase() + first.slice(1);
+}
+
+/**
+ * Where a student lands. In order of urgency: what a teacher is waiting for,
+ * the one button that starts a viva, and the chapters to pick up again.
+ */
 function Home({
   profile,
   classLevel,
@@ -51,20 +68,27 @@ function Home({
   classLevel: number;
 }) {
   const router = useRouter();
+  const { colors } = useTheme();
   const setup = useVivaSetup(classLevel);
   const assigned = usePendingAssigned();
   const lastError = useVivaLaunch((state) => state.lastError);
-  const [sheet, setSheet] = useState<"subject" | "chapter" | "topics" | null>(
-    null,
-  );
+  const recent = useRecentChapters((state) => state.recent);
+  const [choosing, setChoosing] = useState(false);
+
+  useEffect(() => {
+    void useRecentChapters.getState().load();
+  }, []);
 
   const start = (launch: VivaLaunch) => {
     useVivaLaunch.getState().setLastError(null);
     useVivaLaunch.getState().setLaunch(launch);
+    if (launch.kind === "practice")
+      useRecentChapters.getState().remember(launch.selection);
+    setChoosing(false);
     router.push("/viva");
   };
 
-  const firstName = profile.name.trim().split(/\s+/)[0];
+  const firstName = firstNameOf(profile.name);
   const detail = [
     `Class ${classLevel}`,
     profile.board ? BOARD_LABELS[profile.board] : null,
@@ -72,48 +96,31 @@ function Home({
   ]
     .filter(Boolean)
     .join(" · ");
-
-  const prompt = setup.chapter
-    ? `${setup.chapter.name}. Ready when you are.`
-    : setup.subject
-      ? `${setup.subject.name} it is. Which chapter shall we talk through?`
-      : "What would you like to talk through today?";
-
-  const hint =
-    setup.catalog !== "ready"
-      ? "Getting your subjects ready."
-      : !setup.subject
-        ? "Choose a subject to begin."
-        : !setup.chapter
-          ? "Now choose a chapter."
-          : "You'll speak with your examiner. Find a quiet spot; the app will ask for the microphone.";
+  // A chapter from another class would offer the wrong book.
+  const again = recent
+    .filter((entry) => entry.selection.class_level === classLevel)
+    .slice(0, RECENT_SHOWN);
 
   return (
-    <Screen
-      edges={["top"]}
-      footer={
-        <>
-          <Text variant="small" tone="muted" center>
-            {hint}
+    <Screen tabs edges={["top"]}>
+      <View style={styles.top}>
+        <View style={styles.greeting}>
+          <Text variant="small" tone="muted" numberOfLines={1}>
+            {detail}
           </Text>
-          <Button
-            variant="ember"
-            label="Start viva"
-            disabled={!setup.resolved}
-            onPress={() =>
-              setup.resolved &&
-              start({ kind: "practice", selection: setup.resolved })
-            }
-          />
-        </>
-      }
-    >
-      <View style={styles.greeting}>
-        <Text variant="label" tone="muted" numberOfLines={1}>
-          {detail}
-        </Text>
-        <Text variant="display">Hello, {firstName}.</Text>
-        <Text tone="muted">{prompt}</Text>
+          <Text variant="display" numberOfLines={2}>
+            Hello, {firstName}.
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Your profile and settings"
+          hitSlop={4}
+          onPress={() => router.push("/profile")}
+          style={[styles.avatar, { backgroundColor: colors.muted }]}
+        >
+          <Text variant="subtitle">{firstName.charAt(0)}</Text>
+        </Pressable>
       </View>
 
       {lastError ? (
@@ -128,7 +135,7 @@ function Home({
       {assigned.length > 0 ? (
         <View style={styles.section}>
           <Text variant="label" tone="muted">
-            Viva for you
+            From your teacher
           </Text>
           {assigned.slice(0, ASSIGNED_SHOWN).map((assignment) => (
             <AssignedCard
@@ -141,176 +148,148 @@ function Home({
             <Button
               compact
               variant="ghost"
-              label={`${assigned.length - ASSIGNED_SHOWN} more: see all ${assigned.length}`}
+              label={`See all ${assigned.length}`}
               onPress={() => router.push("/groups")}
             />
           ) : null}
         </View>
       ) : null}
 
-      <View style={styles.section}>
-        <Text variant="label" tone="muted">
-          Practise a chapter
-        </Text>
-        <Choices setup={setup} classLevel={classLevel} open={setSheet} />
+      <View style={[styles.hero, { backgroundColor: colors.hero }]}>
+        <View style={styles.heroTop}>
+          <OrbMark
+            size={64}
+            color={colors.heroForeground}
+            quiet={colors.heroMuted}
+            surface={colors.hero}
+          />
+          <View style={styles.heroText}>
+            <Text variant="subtitle" style={{ color: colors.heroForeground }}>
+              Talk a chapter through
+            </Text>
+            <Text variant="small" style={{ color: colors.heroMuted }}>
+              A few minutes with your examiner. No marks.
+            </Text>
+          </View>
+        </View>
+        {setup.catalog === "failed" ? (
+          <Notice
+            tone="danger"
+            action={{ label: "Try again", onPress: setup.retryCatalog }}
+          >
+            We couldn&apos;t load your subjects.
+          </Notice>
+        ) : setup.catalog === "ready" && setup.subjects.length === 0 ? (
+          <Notice>There are no subjects for Class {classLevel} yet.</Notice>
+        ) : (
+          <Button
+            variant="ember"
+            label="Start a viva"
+            icon={
+              <Feather name="mic" size={20} color={colors.emberForeground} />
+            }
+            busy={setup.catalog === "loading"}
+            busyLabel="Getting your subjects"
+            onPress={() => setChoosing(true)}
+          />
+        )}
       </View>
 
-      <SubjectSheet
-        setup={setup}
-        visible={sheet === "subject"}
-        onClose={() => setSheet(null)}
-        // Picking a subject leads straight on to its chapters.
-        onPicked={() => setSheet("chapter")}
-      />
-      <ChapterSheet
-        setup={setup}
-        visible={sheet === "chapter"}
-        onClose={() => setSheet(null)}
-      />
-      <TopicsSheet
-        setup={setup}
-        visible={sheet === "topics"}
-        onClose={() => setSheet(null)}
-      />
+      {again.length > 0 ? (
+        <View style={styles.section}>
+          <Text variant="label" tone="muted">
+            Pick up again
+          </Text>
+          <View style={styles.again}>
+            {again.map((entry) => (
+              <AgainCard
+                key={`${entry.selection.subject_id}/${entry.selection.chapters[0].id}`}
+                entry={entry}
+                onPress={() =>
+                  start({ kind: "practice", selection: entry.selection })
+                }
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {choosing ? (
+        <ChapterFlow
+          setup={setup}
+          visible
+          onClose={() => setChoosing(false)}
+          onStart={() =>
+            setup.resolved &&
+            start({ kind: "practice", selection: setup.resolved })
+          }
+        />
+      ) : null}
     </Screen>
   );
 }
 
-function Choices({
-  setup,
-  classLevel,
-  open,
-}: {
-  setup: VivaSetup;
-  classLevel: number;
-  open: (sheet: "subject" | "chapter" | "topics") => void;
-}) {
-  const { colors } = useTheme();
-
-  if (setup.catalog === "failed") {
-    return (
-      <Notice
-        tone="danger"
-        action={{ label: "Try again", onPress: setup.retryCatalog }}
-      >
-        We couldn&apos;t load your subjects.
-      </Notice>
-    );
-  }
-  if (setup.catalog === "loading") return <Skeleton style={{ height: 180 }} />;
-  if (setup.subjects.length === 0) {
-    return <Notice>There are no subjects for Class {classLevel} yet.</Notice>;
-  }
-
-  const topicCount =
-    (setup.chosen?.topicIds.length ?? 0) +
-    (setup.chosen?.customTopics.length ?? 0);
-  const topicsValue =
-    topicCount === 0
-      ? "Whole chapter"
-      : topicCount === 1
-        ? "1 topic"
-        : `${topicCount} topics`;
-
-  return (
-    <View
-      style={[
-        styles.choices,
-        { backgroundColor: colors.card, borderColor: colors.border },
-      ]}
-    >
-      <ChoiceRow
-        label="Subject"
-        value={setup.subject?.name ?? "Choose"}
-        chosen={Boolean(setup.subject)}
-        onPress={() => open("subject")}
-      />
-      <Divider />
-      <ChoiceRow
-        label="Chapter"
-        value={setup.chapter?.name ?? "Choose a chapter"}
-        chosen={Boolean(setup.chapter)}
-        disabled={!setup.subject}
-        onPress={() => open("chapter")}
-      />
-      <Divider />
-      <ChoiceRow
-        label="Topics"
-        value={topicsValue}
-        chosen={Boolean(setup.chapter)}
-        disabled={!setup.chapter}
-        onPress={() => open("topics")}
-      />
-    </View>
-  );
-}
-
-function Divider() {
-  const { colors } = useTheme();
-  return (
-    <View
-      style={{
-        height: StyleSheet.hairlineWidth,
-        backgroundColor: colors.border,
-      }}
-    />
-  );
-}
-
-function ChoiceRow({
-  label,
-  value,
-  chosen,
-  disabled,
+/** One tap back into a chapter the student has already talked through. */
+function AgainCard({
+  entry,
   onPress,
 }: {
-  label: string;
-  value: string;
-  chosen: boolean;
-  disabled?: boolean;
+  entry: RecentChapter;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
+  const chapter = entry.selection.chapters[0].name;
+  const detail = `${entry.selection.subject_name} · ${DAY.format(new Date(entry.usedAt))}`;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      accessibilityLabel={`Start a viva on ${chapter}`}
+      android_ripple={{ color: colors.pill }}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.choiceRow,
-        { opacity: disabled ? 0.45 : pressed ? 0.7 : 1 },
-      ]}
+      style={[styles.againCard, { backgroundColor: colors.card }]}
     >
-      <View style={styles.choiceText}>
-        <Text variant="label" tone="muted">
-          {label}
-        </Text>
-        <Text
-          variant="heading"
-          tone={chosen ? "default" : "muted"}
-          numberOfLines={2}
-        >
-          {value}
-        </Text>
-      </View>
-      <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
+      <Text variant="heading" numberOfLines={2} style={styles.againTitle}>
+        {chapter}
+      </Text>
+      <Text variant="small" tone="muted" numberOfLines={1}>
+        {detail}
+      </Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  greeting: { gap: spacing.xs, marginTop: spacing.md },
-  section: { gap: spacing.sm, marginTop: spacing.sm },
-  choices: { borderWidth: 1, borderRadius: radius.lg, overflow: "hidden" },
-  choiceRow: {
-    minHeight: MIN_TOUCH_TARGET + 20,
+  top: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 4,
+    marginTop: spacing.sm,
   },
-  choiceText: { flex: 1, gap: 2 },
+  greeting: { flex: 1, gap: spacing.xs },
+  avatar: {
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET,
+    borderRadius: MIN_TOUCH_TARGET / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  section: { gap: spacing.sm },
+  hero: {
+    borderRadius: radius.xl,
+    padding: spacing.lg - 2,
+    gap: spacing.md + 2,
+  },
+  heroTop: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  heroText: { flex: 1, gap: spacing.xs },
+  again: { flexDirection: "row", gap: spacing.sm + 2 },
+  againCard: {
+    flex: 1,
+    minHeight: 84,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    overflow: "hidden",
+    justifyContent: "space-between",
+    gap: spacing.xs,
+  },
+  againTitle: { fontSize: 15, lineHeight: 21 },
 });

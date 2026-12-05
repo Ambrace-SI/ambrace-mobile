@@ -16,6 +16,7 @@ import { Text } from "@/components/ui/text";
 import { JOIN_PATH, studentGroupPath } from "@/lib/auth/routes";
 import { useJoinedGroups, usePendingAssigned } from "@/lib/groups/use-groups";
 import { describeGroup } from "@/lib/groups/wording";
+import { useTabBarSpace } from "@/components/app/tab-bar";
 import { useTheme } from "@/theme/theme";
 import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 
@@ -23,17 +24,13 @@ import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 export default function GroupsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const barSpace = useTabBarSpace();
   const groups = useJoinedGroups();
   const waiting = usePendingAssigned();
   const [pulled, setPulled] = useState(false);
 
-  const join = (
-    <Button
-      variant="ember"
-      label="Join a group"
-      onPress={() => router.push(JOIN_PATH as Href)}
-    />
-  );
+  const openJoin = () => router.push(JOIN_PATH as Href);
+  const hasGroups = (groups.data?.length ?? 0) > 0;
 
   return (
     <SafeAreaView
@@ -41,7 +38,7 @@ export default function GroupsScreen() {
       style={[styles.flex, { backgroundColor: colors.background }]}
     >
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: barSpace }]}
         refreshControl={
           <RefreshControl
             refreshing={pulled}
@@ -54,9 +51,24 @@ export default function GroupsScreen() {
         }
       >
         <View style={styles.header}>
-          <Text variant="display" accessibilityRole="header">
-            Your groups
+          <Text
+            variant="display"
+            accessibilityRole="header"
+            style={styles.title}
+          >
+            Groups
           </Text>
+          {/* Joining is rare once you are in a group, so it stays small. */}
+          {hasGroups ? (
+            <Button
+              compact
+              variant="secondary"
+              label="Join"
+              accessibilityLabel="Join a group"
+              icon={<Feather name="plus" size={18} color={colors.foreground} />}
+              onPress={openJoin}
+            />
+          ) : null}
         </View>
 
         {groups.isPending ? (
@@ -84,7 +96,7 @@ export default function GroupsScreen() {
               You&apos;re not in any groups yet. Ask your teacher for their
               group code, and the vivas they set will appear here.
             </Text>
-            {join}
+            <Button label="Join a group" onPress={openJoin} />
           </>
         ) : (
           <>
@@ -104,7 +116,6 @@ export default function GroupsScreen() {
                     styles.card,
                     {
                       backgroundColor: pressed ? colors.muted : colors.card,
-                      borderColor: colors.border,
                     },
                   ]}
                 >
@@ -131,7 +142,6 @@ export default function GroupsScreen() {
                 </Pressable>
               );
             })}
-            {join}
           </>
         )}
       </ScrollView>
@@ -142,14 +152,20 @@ export default function GroupsScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.lg, gap: spacing.sm + 4, flexGrow: 1 },
-  header: { marginTop: spacing.md, marginBottom: spacing.xs },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  title: { flex: 1 },
   card: {
     minHeight: MIN_TOUCH_TARGET + 20,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
     padding: spacing.md,
-    borderWidth: 1,
     borderRadius: radius.lg,
   },
   cardText: { flex: 1, gap: 2 },

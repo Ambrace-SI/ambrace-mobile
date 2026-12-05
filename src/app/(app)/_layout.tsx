@@ -87,6 +87,7 @@ export default function AppLayout() {
           <Stack.Screen name="viva" options={{ gestureEnabled: false }} />
           <Stack.Screen name="report/[id]" />
           <Stack.Screen name="group/[id]" />
+          <Stack.Screen name="profile" />
           <Stack.Screen name="join" options={{ presentation: "modal" }} />
         </Stack.Protected>
       </Stack>

@@ -26,6 +26,7 @@ import {
   useHistory,
   useRenameViva,
 } from "@/lib/hooks/use-history";
+import { useTabBarSpace } from "@/components/app/tab-bar";
 import { useTheme } from "@/theme/theme";
 import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 
@@ -39,6 +40,7 @@ type Action = { kind: "menu" | "rename" | "delete"; row: VivaRow };
 export default function HistoryScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const barSpace = useTabBarSpace();
   const history = useHistory();
   const rename = useRenameViva();
   const remove = useDeleteViva();
@@ -153,7 +155,7 @@ export default function HistoryScreen() {
       <FlatList
         data={rows}
         keyExtractor={(row) => row.id}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: barSpace }]}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}
         ListEmptyComponent={empty}

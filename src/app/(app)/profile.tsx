@@ -11,6 +11,7 @@ import { ChoiceChips } from "@/components/ui/chips";
 import { Notice, toast } from "@/components/ui/feedback";
 import { PasswordField, TextField } from "@/components/ui/fields";
 import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
+import { BackLink } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { httpStatus } from "@/lib/api/errors";
 import { changePassword } from "@/lib/auth/account";
@@ -77,11 +78,12 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView
-      edges={["top"]}
+      edges={["top", "bottom"]}
       style={[styles.flex, { backgroundColor: colors.background }]}
     >
       <ScrollView contentContainerStyle={styles.content}>
-        <Text variant="display" accessibilityRole="header" style={styles.title}>
+        <BackLink label="Home" />
+        <Text variant="display" accessibilityRole="header">
           Settings
         </Text>
 
@@ -497,7 +499,6 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.lg, gap: spacing.lg },
-  title: { marginTop: spacing.md },
   group: { gap: spacing.sm + 4 },
   card: { borderWidth: 1, borderRadius: radius.lg, overflow: "hidden" },
   row: {

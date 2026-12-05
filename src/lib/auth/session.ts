@@ -4,6 +4,7 @@ import { create } from "zustand";
 
 import { forgetStudent } from "@/lib/analytics/identity";
 import { track } from "@/lib/analytics/events";
+import { useRecentChapters } from "@/lib/viva/recent-chapters";
 
 import { configureAuth, getAccessToken } from "./client";
 
@@ -42,6 +43,7 @@ export function watchAuthSession(): void {
       // A session that ran out never passes through leaveAmbrace, and the
       // next student on this phone must not inherit this one's identity.
       forgetStudent();
+      useRecentChapters.getState().clear();
       useAuthStore.getState().setStatus("signedOut");
     }
   });
@@ -62,6 +64,7 @@ export async function leaveAmbrace(
 ): Promise<void> {
   if (!options.forced) track("signed_out");
   forgetStudent();
+  useRecentChapters.getState().clear();
   try {
     configureAuth();
     await signOut();
