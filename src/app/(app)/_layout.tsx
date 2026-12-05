@@ -1,0 +1,130 @@
+import { Stack } from "expo-router";
+import { useEffect } from "react";
+import { ActivityIndicator, View } from "react-native";
+
+import { PhoneNumberPrompt } from "@/components/app/phone-number-prompt";
+import { StatePanel } from "@/components/ui/feedback";
+import { Screen } from "@/components/ui/screen";
+import { Text } from "@/components/ui/text";
+import { identifyStudent } from "@/lib/analytics/identity";
+import { isSignedOutError } from "@/lib/api/errors";
+import { leaveAmbrace } from "@/lib/auth/session";
+import { useMe } from "@/lib/hooks/use-me";
+import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
+import { useVivaStore } from "@/lib/store/viva-store";
+import { useTheme } from "@/theme/theme";
+import { spacing } from "@/theme/tokens";
+import { sideOf } from "@/types/profile";
+import { SessionState } from "@/types/viva";
+
+/**
+ * Decides what a signed-in person may see:
+ * 1. The backend refuses the session: sign out.
+ * 2. No profile yet: onboarding, and nothing else.
+ * 3. A teacher: a notice that teaching happens on the web.
+ * 4. A student: the app.
+ */
+export default function AppLayout() {
+  const { colors } = useTheme();
+  const me = useMe();
+  const account = useSignInAccount();
+  const refused = isSignedOutError(me.error);
+
+  useEffect(() => {
+    if (refused) void leaveAmbrace({ forced: true });
+  }, [refused]);
+
+  const email = account.isPending ? undefined : (account.data?.email ?? null);
+  useEffect(() => {
+    if (me.data && email !== undefined) identifyStudent(me.data, email);
+  }, [me.data, email]);
+
+  if (me.isPending || refused) return <OneMoment />;
+
+  if (me.isError) {
+    return (
+      <Screen scroll={false}>
+        <StatePanel
+          title="We can't reach Ambrace"
+          body="Your account is fine. Check your connection and try again."
+          action={{
+            label: "Try again",
+            busyLabel: "Trying…",
+            busy: me.isFetching,
+            onPress: () => void me.refetch(),
+          }}
+          secondaryAction={{
+            label: "Sign out",
+            onPress: () => void leaveAmbrace(),
+          }}
+        />
+      </Screen>
+    );
+  }
+
+  const onboarded = me.data.onboarding_complete;
+  const student =
+    onboarded &&
+    sideOf(me.data.profile?.account_type ?? "student") === "student";
+
+  return (
+    <>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Protected guard={!onboarded}>
+          <Stack.Screen name="onboarding" />
+        </Stack.Protected>
+        <Stack.Protected guard={onboarded && !student}>
+          <Stack.Screen name="teacher" />
+        </Stack.Protected>
+        <Stack.Protected guard={student}>
+          <Stack.Screen name="(tabs)" />
+          {/* A viva is left with its own button, never by a stray swipe. */}
+          <Stack.Screen name="viva" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="report/[id]" />
+          <Stack.Screen name="group/[id]" />
+          <Stack.Screen name="join" options={{ presentation: "modal" }} />
+        </Stack.Protected>
+      </Stack>
+      {student ? (
+        <PhoneGate phoneMissing={!me.data.profile?.phone_number} />
+      ) : null}
+    </>
+  );
+}
+
+/** Asks for a missing phone number, but never over a live viva. */
+function PhoneGate({ phoneMissing }: { phoneMissing: boolean }) {
+  const inViva = useVivaStore(
+    (state) =>
+      state.sessionState === SessionState.STARTING ||
+      state.sessionState === SessionState.ACTIVE ||
+      state.sessionState === SessionState.CONCLUDING,
+  );
+  return <PhoneNumberPrompt visible={phoneMissing && !inViva} />;
+}
+
+function OneMoment() {
+  const { colors } = useTheme();
+  return (
+    <Screen scroll={false}>
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: spacing.md,
+        }}
+        accessibilityRole="progressbar"
+        accessibilityLabel="One moment"
+      >
+        <ActivityIndicator color={colors.foreground} />
+        <Text tone="muted">One moment</Text>
+      </View>
+    </Screen>
+  );
+}

@@ -1,0 +1,114 @@
+import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import type { ReactNode } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import { type Edge, SafeAreaView } from "react-native-safe-area-context";
+
+import { useTheme } from "@/theme/theme";
+import { MIN_TOUCH_TARGET, spacing } from "@/theme/tokens";
+
+import { Text } from "./text";
+
+type ScreenProps = {
+  children: ReactNode;
+  /** Pinned to the bottom, within thumb reach, above the keyboard. */
+  footer?: ReactNode;
+  scroll?: boolean;
+  edges?: Edge[];
+  padded?: boolean;
+};
+
+/**
+ * The frame every screen sits in: safe-area insets, a scrolling body that
+ * stays clear of the keyboard, and an optional pinned footer for the main
+ * action.
+ */
+export function Screen({
+  children,
+  footer,
+  scroll = true,
+  edges = ["top", "bottom"],
+  padded = true,
+}: ScreenProps) {
+  const { colors } = useTheme();
+  const body = scroll ? (
+    <ScrollView
+      style={styles.flex}
+      contentContainerStyle={[styles.content, padded && styles.padded]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      {children}
+    </ScrollView>
+  ) : (
+    <View style={[styles.flex, padded && styles.padded]}>{children}</View>
+  );
+
+  return (
+    <SafeAreaView
+      edges={edges}
+      style={[styles.flex, { backgroundColor: colors.background }]}
+    >
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        {body}
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+/** A back arrow with a label saying where it goes. */
+export function BackLink({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress?: () => void;
+}) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Back to ${label}`}
+      hitSlop={8}
+      onPress={
+        onPress ??
+        (() => (router.canGoBack() ? router.back() : router.replace("/")))
+      }
+      style={styles.back}
+    >
+      <Feather name="arrow-left" size={20} color={colors.foreground} />
+      <Text variant="small">{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  content: { flexGrow: 1, gap: spacing.md },
+  padded: { padding: spacing.lg },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  back: {
+    minHeight: MIN_TOUCH_TARGET,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    alignSelf: "flex-start",
+  },
+});
