@@ -1,2 +1,51 @@
 # ambrace-mobile
-Ambrace mobile app for Android and iOS (React Native + Expo)
+
+Ambrace app for Android and iOS, built with React Native and Expo. It talks to the same backend as the webapp (`ambrace-backend`) and streams viva audio straight to Gemini Live.
+
+- Plan, architecture and phases: [docs/mobile-plan.md](docs/mobile-plan.md)
+- Build order and local testing: [docs/build-plan.md](docs/build-plan.md)
+- Epic: [AMBRACE-94](https://ambrace.atlassian.net/browse/AMBRACE-94)
+
+## Run it on this PC
+
+Needs Node 24, JDK 17 and the Android SDK (`JAVA_HOME` and `ANDROID_HOME` set). No Expo or Play account is needed.
+
+```powershell
+Copy-Item .env.example .env.local   # once; pick the backend address
+npm install
+emulator -avd ambrace_pixel         # or connect a phone with USB debugging
+npm run android                     # builds, installs and opens "Ambrace Dev"
+```
+
+After the first build, `npm start` is enough: code changes reload in about a second. Rebuild with `npm run android` only after adding a native library or changing `app.config.ts`.
+
+To use a backend running on this PC, set `EXPO_PUBLIC_API_BASE_URL=http://localhost:8080` and run `adb reverse tcp:8080 tcp:8080`.
+
+Sound (echo, delay, Bluetooth) must be judged on a real phone, not the emulator.
+
+### Windows: keep the folder path short
+
+The Android native build fails on Windows when a generated file path passes 260 characters (`ninja: error: mkdir(...): No such file or directory`). Two ways out:
+
+- Proper fix (needs an administrator): turn on Windows long paths (`LongPathsEnabled`), as the Expo docs describe.
+- Without admin: keep the real folder at a short path such as `D:m` and, if wanted, link the usual location to it with `mklink /J`. Run builds from the short path.
+
+`react-native-gesture-handler`, `react-native-reanimated` and `react-native-worklets` are left out of the native build (`expo.autolinking.exclude` in `package.json`): the app does not use them and they are the longest paths. Animations use React Native's own `Animated`.
+
+## Checks
+
+```powershell
+npm run format:check; npm run lint; npm run typecheck; npm run test:coverage; npx expo-doctor
+```
+
+## Releases
+
+All releases are manual GitHub Actions runs. Builds happen in the EAS cloud.
+
+| Workflow            | Branch                            | What it does                                                               |
+| ------------------- | --------------------------------- | -------------------------------------------------------------------------- |
+| Checks              | every pull request                | Format, lint, types, tests, expo-doctor                                    |
+| Release Development | `master`, `Ambrace-*`             | `BUILD` a test app, or `UPDATE` test apps over the air                     |
+| Release Production  | `release` only, reviewer approval | `BUILD` and send to Play / TestFlight, or `UPDATE` store apps over the air |
+
+One-time setup: an Expo account and project (`eas init`), an `EXPO_TOKEN` secret in the `development` and `production` GitHub Environments, and store upload keys added in EAS (`eas credentials`).
