@@ -1,0 +1,521 @@
+import { Feather } from "@expo/vector-icons";
+import * as Application from "expo-application";
+import { type ReactNode, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { PasswordChecklist } from "@/components/auth/password-checklist";
+import { PhoneField } from "@/components/forms/phone-field";
+import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
+import { Notice, toast } from "@/components/ui/feedback";
+import { PasswordField, TextField } from "@/components/ui/fields";
+import { ConfirmSheet, Sheet } from "@/components/ui/sheet";
+import { Text } from "@/components/ui/text";
+import { httpStatus } from "@/lib/api/errors";
+import { changePassword } from "@/lib/auth/account";
+import { authErrorName } from "@/lib/auth/errors";
+import { isPasswordAcceptable } from "@/lib/auth/password";
+import { leaveAmbrace } from "@/lib/auth/session";
+import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
+import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
+import {
+  draftFromProfile,
+  formatPhone,
+  hasErrors,
+  NAME_MAX_LENGTH,
+  SCHOOL_ADDRESS_MAX_LENGTH,
+  SCHOOL_NAME_MAX_LENGTH,
+  toProfileUpdate,
+  validateOptional,
+  validateRequired,
+  type ProfileDraft,
+  type ProfileErrors,
+} from "@/lib/onboarding/profile-form";
+import { useTheme, type ThemePreference } from "@/theme/theme";
+import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
+import {
+  BOARD_LABELS,
+  BOARDS,
+  CLASS_LEVELS,
+  type Profile,
+} from "@/types/profile";
+
+type Field = "name" | "phone" | "class" | "board" | "school" | "address";
+
+const FIELDS: Record<Field, { label: string; hint: string }> = {
+  name: { label: "Name", hint: "Your examiner will greet you by this name." },
+  phone: {
+    label: "WhatsApp / phone number",
+    hint: "We use it to reach you about your account.",
+  },
+  class: {
+    label: "Class",
+    hint: "Your next viva will offer this class's subjects. Past reports stay as they are.",
+  },
+  board: { label: "Board", hint: "Press your board again to clear it." },
+  school: { label: "School", hint: "Leave it empty to remove it." },
+  address: { label: "School address", hint: "Leave it empty to remove it." },
+};
+
+const THEMES: { value: ThemePreference; label: string; detail: string }[] = [
+  { value: "light", label: "Light", detail: "Paper, for reading and writing." },
+  { value: "dark", label: "Dark", detail: "Ink, easier on the eyes at night." },
+  { value: "system", label: "Device", detail: "Follows your phone." },
+];
+
+/** The student's own details, how the app looks, and the way out. */
+export default function SettingsScreen() {
+  const { colors, preference, setPreference } = useTheme();
+  const { data: me } = useMe();
+  const account = useSignInAccount();
+  const [editing, setEditing] = useState<Field | null>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const profile = me?.profile;
+
+  return (
+    <SafeAreaView
+      edges={["top"]}
+      style={[styles.flex, { backgroundColor: colors.background }]}
+    >
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text variant="display" accessibilityRole="header" style={styles.title}>
+          Settings
+        </Text>
+
+        {profile ? (
+          <Group title="Profile" detail="What your examiner knows about you.">
+            <Row
+              label="Name"
+              value={profile.name}
+              onPress={() => setEditing("name")}
+            />
+            <Row
+              label="WhatsApp / phone number"
+              value={
+                profile.phone_number ? formatPhone(profile.phone_number) : null
+              }
+              onPress={() => setEditing("phone")}
+            />
+            <Row
+              label="Class"
+              value={
+                profile.class_level === null
+                  ? null
+                  : `Class ${profile.class_level}`
+              }
+              onPress={() => setEditing("class")}
+            />
+            <Row
+              label="Board"
+              value={profile.board ? BOARD_LABELS[profile.board] : null}
+              onPress={() => setEditing("board")}
+            />
+            <Row
+              label="School"
+              value={profile.school_name}
+              onPress={() => setEditing("school")}
+            />
+            <Row
+              label="School address"
+              value={profile.school_address}
+              onPress={() => setEditing("address")}
+              last
+            />
+          </Group>
+        ) : null}
+
+        <Group title="Appearance" detail="How Ambrace looks on this device.">
+          <View accessibilityRole="radiogroup" accessibilityLabel="Theme">
+            {THEMES.map((theme, index) => {
+              const selected = preference === theme.value;
+              return (
+                <Pressable
+                  key={theme.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${theme.label}. ${theme.detail}`}
+                  onPress={() => setPreference(theme.value)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    index < THEMES.length - 1 && {
+                      borderBottomWidth: StyleSheet.hairlineWidth,
+                      borderBottomColor: colors.border,
+                    },
+                    { opacity: pressed ? 0.7 : 1 },
+                  ]}
+                >
+                  <View style={styles.rowText}>
+                    <Text>{theme.label}</Text>
+                    <Text variant="small" tone="muted">
+                      {theme.detail}
+                    </Text>
+                  </View>
+                  <View
+                    style={[styles.radio, { borderColor: colors.foreground }]}
+                  >
+                    {selected ? (
+                      <View
+                        style={[
+                          styles.radioDot,
+                          { backgroundColor: colors.foreground },
+                        ]}
+                      />
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Group>
+
+        <Group title="Account" detail="How you sign in, and the way out.">
+          <Row label="Email" value={account.data?.email ?? "Not available"} />
+          {account.data?.method === "google" ? (
+            <Row label="Google" value="Connected" />
+          ) : (
+            <Row
+              label="Password"
+              value="Change password"
+              onPress={() => setChangingPassword(true)}
+            />
+          )}
+          <Row
+            label="Sign out"
+            value="Your reports stay in your account."
+            onPress={() => setConfirmingSignOut(true)}
+            last
+          />
+        </Group>
+
+        <Text variant="small" tone="muted" center>
+          Ambrace {Application.nativeApplicationVersion ?? ""}
+        </Text>
+      </ScrollView>
+
+      {profile && editing ? (
+        <EditSheet
+          field={editing}
+          profile={profile}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+      {changingPassword ? (
+        <PasswordSheet onClose={() => setChangingPassword(false)} />
+      ) : null}
+      <ConfirmSheet
+        visible={confirmingSignOut}
+        onClose={() => setConfirmingSignOut(false)}
+        title="Sign out?"
+        description="Your reports stay in your account. You can sign back in any time."
+        confirmLabel="Sign out"
+        cancelLabel="Stay signed in"
+        busy={leaving}
+        onConfirm={() => {
+          setLeaving(true);
+          void leaveAmbrace();
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+function Group({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail: string;
+  children: ReactNode;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.group}>
+      <View>
+        <Text variant="title" accessibilityRole="header">
+          {title}
+        </Text>
+        <Text variant="small" tone="muted">
+          {detail}
+        </Text>
+      </View>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.card, borderColor: colors.border },
+        ]}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
+
+function Row({
+  label,
+  value,
+  onPress,
+  last,
+}: {
+  label: string;
+  value: string | null;
+  onPress?: () => void;
+  last?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole={onPress ? "button" : "text"}
+      accessibilityLabel={`${label}: ${value ?? "not added"}`}
+      accessibilityHint={onPress ? "Opens to change" : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        !last && {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.border,
+        },
+        { opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <View style={styles.rowText}>
+        <Text variant="small" tone="muted">
+          {label}
+        </Text>
+        <Text tone={value ? "default" : "muted"} numberOfLines={2}>
+          {value ?? "Add"}
+        </Text>
+      </View>
+      {onPress ? (
+        <Feather
+          name="chevron-right"
+          size={20}
+          color={colors.mutedForeground}
+        />
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** One profile detail, edited on its own and saved with the rest of the profile. */
+function EditSheet({
+  field,
+  profile,
+  onClose,
+}: {
+  field: Field;
+  profile: Profile;
+  onClose: () => void;
+}) {
+  const save = useSaveProfile();
+  const [draft, setDraft] = useState<ProfileDraft>(() =>
+    draftFromProfile(profile),
+  );
+  const [errors, setErrors] = useState<ProfileErrors>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const { label, hint } = FIELDS[field];
+  const set = (change: Partial<ProfileDraft>) => {
+    setDraft((current) => ({ ...current, ...change }));
+    setErrors({});
+  };
+
+  const submit = () => {
+    const found = { ...validateRequired(draft), ...validateOptional(draft) };
+    setErrors(found);
+    if (hasErrors(found)) return;
+    const update = toProfileUpdate(draft, { includeOptional: true });
+    const before = toProfileUpdate(draftFromProfile(profile), {
+      includeOptional: true,
+    });
+    if (JSON.stringify(update) === JSON.stringify(before)) {
+      onClose();
+      return;
+    }
+    setFailure(null);
+    save.mutate(update, {
+      onSuccess: () => {
+        toast.success(`${label} updated.`);
+        onClose();
+      },
+      onError: (error) =>
+        setFailure(
+          httpStatus(error) === 401
+            ? "Your session has ended. Sign in again."
+            : "We couldn't save that. Check your connection and try again.",
+        ),
+    });
+  };
+
+  return (
+    <Sheet visible onClose={onClose} title={label} description={hint}>
+      {failure ? <Notice tone="danger">{failure}</Notice> : null}
+      {field === "name" ? (
+        <TextField
+          label="Name"
+          value={draft.name}
+          onChangeText={(name) => set({ name })}
+          error={errors.name}
+          maxLength={NAME_MAX_LENGTH}
+          autoCapitalize="words"
+          autoComplete="name"
+          autoFocus
+        />
+      ) : field === "phone" ? (
+        <PhoneField
+          country={draft.phoneCountry}
+          number={draft.phoneNumber}
+          onChange={({ country, number }) =>
+            set({ phoneCountry: country, phoneNumber: number })
+          }
+          error={errors.phoneNumber}
+          autoFocus
+        />
+      ) : field === "class" ? (
+        <ChoiceChips
+          legend="Your class"
+          options={CLASS_LEVELS.map((level) => ({
+            value: level,
+            label: String(level),
+          }))}
+          value={draft.classLevel}
+          onChange={(classLevel) => set({ classLevel })}
+          error={errors.classLevel}
+        />
+      ) : field === "board" ? (
+        <ChoiceChips
+          legend="Board"
+          options={BOARDS.map((board) => ({
+            value: board,
+            label: BOARD_LABELS[board],
+          }))}
+          value={draft.board}
+          onChange={(board) => set({ board })}
+          clearable
+          columns={2}
+        />
+      ) : field === "school" ? (
+        <TextField
+          label="School"
+          value={draft.schoolName}
+          onChangeText={(schoolName) => set({ schoolName })}
+          error={errors.schoolName}
+          maxLength={SCHOOL_NAME_MAX_LENGTH}
+          autoCapitalize="words"
+          autoFocus
+        />
+      ) : (
+        <TextField
+          label="School address"
+          value={draft.schoolAddress}
+          onChangeText={(schoolAddress) => set({ schoolAddress })}
+          error={errors.schoolAddress}
+          maxLength={SCHOOL_ADDRESS_MAX_LENGTH}
+          multiline
+          autoFocus
+        />
+      )}
+      <Button
+        label="Save"
+        busyLabel="Saving…"
+        busy={save.isPending}
+        onPress={submit}
+      />
+      <Button variant="ghost" label="Cancel" onPress={onClose} />
+    </Sheet>
+  );
+}
+
+function PasswordSheet({ onClose }: { onClose: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (!current) return setError("Enter your current password.");
+    if (!isPasswordAcceptable(next))
+      return setError(
+        "Your new password doesn't meet all the rules below yet.",
+      );
+    if (next === current)
+      return setError("Choose a password different from your current one.");
+    setError(null);
+    setBusy(true);
+    try {
+      await changePassword(current, next);
+      toast.success("Password changed.");
+      onClose();
+    } catch (failure) {
+      setError(
+        authErrorName(failure) === "NotAuthorizedException"
+          ? "That isn't your current password."
+          : authErrorName(failure) === "LimitExceededException"
+            ? "Too many tries. Wait a while, then try again."
+            : "We couldn't change your password. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Change password"
+      description="Enter the password you use now, then choose a new one."
+    >
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <PasswordField
+        label="Current password"
+        value={current}
+        onChangeText={setCurrent}
+        autoComplete="current-password"
+      />
+      <PasswordField
+        label="New password"
+        value={next}
+        onChangeText={setNext}
+        autoComplete="new-password"
+      />
+      <PasswordChecklist password={next} />
+      <Button
+        label="Change password"
+        busyLabel="Changing…"
+        busy={busy}
+        onPress={() => void submit()}
+      />
+      <Button variant="ghost" label="Cancel" onPress={onClose} />
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  content: { padding: spacing.lg, gap: spacing.lg },
+  title: { marginTop: spacing.md },
+  group: { gap: spacing.sm + 4 },
+  card: { borderWidth: 1, borderRadius: radius.lg, overflow: "hidden" },
+  row: {
+    minHeight: MIN_TOUCH_TARGET + 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  rowText: { flex: 1, gap: 2 },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radioDot: { width: 10, height: 10, borderRadius: 5 },
+});
