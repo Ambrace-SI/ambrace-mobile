@@ -35,6 +35,24 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-router",
     ["expo-splash-screen", { backgroundColor: INK }],
     "expo-status-bar",
+    "expo-secure-store",
+    "expo-font",
+    "expo-localization",
+    [
+      "react-native-audio-api",
+      {
+        // A viva runs only while the app is on screen, so no background
+        // audio and no foreground service.
+        iosBackgroundMode: false,
+        androidForegroundService: false,
+        androidPermissions: [
+          "android.permission.RECORD_AUDIO",
+          "android.permission.MODIFY_AUDIO_SETTINGS",
+        ],
+        iosMicrophonePermission:
+          "Ambrace uses the microphone so you can speak with your examiner.",
+      },
+    ],
     [
       "expo-build-properties",
       // Plain http is needed only to reach a backend running on the
