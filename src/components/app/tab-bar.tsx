@@ -114,6 +114,9 @@ export function FloatingTabBar({
             style={styles.tab}
           >
             <View
+              // Drawn afresh when the tab changes: Android loses the rounded
+              // corners of a fill added to a view that is already on screen.
+              key={current ? "current" : "other"}
               style={[styles.pill, current && { backgroundColor: colors.pill }]}
             >
               <Ionicons
