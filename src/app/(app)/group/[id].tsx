@@ -118,7 +118,7 @@ export default function GroupScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text variant="title" accessibilityRole="header">
+        <Text variant="heading" accessibilityRole="header">
           Vivas
         </Text>
         {assigned.isPending ? (

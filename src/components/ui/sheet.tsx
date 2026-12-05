@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -47,10 +46,7 @@ export function Sheet({
       statusBarTranslucent
       onRequestClose={dismissable ? onClose : undefined}
     >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <Pressable
           accessibilityLabel={dismissable ? "Close" : undefined}
           accessible={dismissable}

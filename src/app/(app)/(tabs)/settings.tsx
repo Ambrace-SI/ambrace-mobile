@@ -183,8 +183,8 @@ export default function SettingsScreen() {
             />
           )}
           <Row
-            label="Sign out"
-            value="Your reports stay in your account."
+            label="Your reports stay in your account."
+            value="Sign out"
             onPress={() => setConfirmingSignOut(true)}
             last
           />
@@ -235,7 +235,7 @@ function Group({
   return (
     <View style={styles.group}>
       <View>
-        <Text variant="title" accessibilityRole="header">
+        <Text variant="heading" accessibilityRole="header">
           {title}
         </Text>
         <Text variant="small" tone="muted">

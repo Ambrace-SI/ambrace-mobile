@@ -343,7 +343,7 @@ function Section({
 }) {
   return (
     <View style={styles.section}>
-      <Text variant="title" accessibilityRole="header">
+      <Text variant="heading" accessibilityRole="header">
         {title}
       </Text>
       {subtitle ? (

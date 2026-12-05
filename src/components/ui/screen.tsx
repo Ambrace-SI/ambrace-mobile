@@ -3,7 +3,6 @@ import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,6 +28,9 @@ type ScreenProps = {
  * The frame every screen sits in: safe-area insets, a scrolling body that
  * stays clear of the keyboard, and an optional pinned footer for the main
  * action.
+ *
+ * Keyboard avoidance pads rather than resizes: the "height" mode kept a stale
+ * height after the keyboard closed and pushed the footer under the tab bar.
  */
 export function Screen({
   children,
@@ -56,10 +58,7 @@ export function Screen({
       edges={edges}
       style={[styles.flex, { backgroundColor: colors.background }]}
     >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         {body}
         {footer ? <View style={styles.footer}>{footer}</View> : null}
       </KeyboardAvoidingView>
