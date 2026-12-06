@@ -1,0 +1,76 @@
+name: Release Production
+
+# Manual only, and only from the `release` branch.
+#
+# Two independent locks enforce the branch:
+#   1. the guard job below fails the run on any other branch, and
+#   2. the `production` GitHub Environment releases EXPO_TOKEN only to the
+#      `release` branch, after a reviewer approves the run.
+#
+#   BUILD   builds the store app and sends it to the Play internal track /
+#           TestFlight. Promoting it to the public (closed test, staged
+#           rollout) is done by a person in Play Console / App Store Connect.
+#   UPDATE  sends a JavaScript-only fix to store apps already installed.
+#           For fixes only; new features go through a store release.
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "BUILD and send to the stores, or UPDATE installed apps over the air"
+        required: true
+        type: choice
+        default: "BUILD"
+        options:
+          - BUILD
+          - UPDATE
+      platform:
+        description: "Which stores"
+        required: true
+        type: choice
+        default: "android"
+        options:
+          - android
+          - ios
+          - all
+      message:
+        description: "For UPDATE: what this fixes"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ambrace-mobile-prod-release
+  cancel-in-progress: false
+
+jobs:
+  release-branch-only:
+    name: Require the release branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Refuse any branch other than release
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "${REF}" != "refs/heads/release" ]; then
+            echo "::error::Production releases only from the release branch (this run is on ${REF})."
+            exit 1
+          fi
+          echo "Running on the release branch."
+
+  release:
+    needs: release-branch-only
+    uses: ./.github/workflows/_release.yml
+    permissions:
+      contents: read
+    secrets: inherit
+    with:
+      github_environment: production
+      profile: production
+      operation: ${{ inputs.operation }}
+      platform: ${{ inputs.platform }}
+      submit: true
+      message: ${{ inputs.message }}

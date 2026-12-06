@@ -1,0 +1,57 @@
+name: Checks
+
+# Runs on every pull request and on master, and before every release
+# (called by _release.yml). Needs no secrets.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App - format, lint, types, tests, expo-doctor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Node version comes from .nvmrc, so CI and laptops match.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # npm ci installs exactly what package-lock.json records, or fails.
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check formatting (Prettier)
+        run: npm run format:check
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Type check (TypeScript)
+        run: npm run typecheck
+
+      # Includes the frozen voice-engine checksums once phase 1 has passed.
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+
+      # Catches dependency versions that do not match the Expo SDK and
+      # config mistakes that would otherwise only surface in a cloud build.
+      - name: Expo doctor
+        run: npx expo-doctor

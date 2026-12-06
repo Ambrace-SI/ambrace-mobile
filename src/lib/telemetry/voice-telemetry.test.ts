@@ -1,0 +1,630 @@
+import assert from "node:assert/strict";
+import {
+  calculateElapsedMs,
+  calculateAverage,
+  calculatePacketsPerSecond,
+  calculatePcmDurationMs,
+  VoiceTelemetry,
+} from "@/lib/telemetry/voice-telemetry";
+import { sanitizeErrorMessage } from "@/lib/analytics/posthog";
+
+// Analytics is on for this file, with a client that only records what it is
+// given. Nothing leaves the test.
+const mockCapture = jest.fn();
+jest.mock("posthog-react-native", () => ({
+  __esModule: true,
+  default: class {
+    capture(...args: unknown[]) {
+      mockCapture(...args);
+    }
+  },
+}));
+
+const originalEnv = { ...process.env };
+beforeAll(() => {
+  process.env.EXPO_PUBLIC_POSTHOG_KEY = "phc_test_dummy_key";
+  process.env.EXPO_PUBLIC_POSTHOG_HOST = "https://ph.example.test";
+});
+afterAll(() => {
+  process.env = originalEnv;
+});
+
+test("server-observed response latency is independent of continuous silence packets", () => {
+  const telemetry = new VoiceTelemetry();
+  const originalPerformance = globalThis.performance;
+  let now = 0;
+  Object.defineProperty(globalThis, "performance", {
+    configurable: true,
+    value: { now: () => now },
+  });
+  try {
+    telemetry.onSessionInitStart("test-model");
+    telemetry.onVoiceActivity("start");
+    now = 1000;
+    telemetry.onVoiceActivity("end");
+    now = 3990;
+    telemetry.onMicrophonePacketSent(640);
+    now = 4000;
+    telemetry.onGeminiAudioChunkReceived();
+    now = 4100;
+    telemetry.onPlaybackStarted();
+    telemetry.onTurnComplete();
+    const metrics = telemetry.getSnapshot().lastTurnMetrics!;
+    assert.equal(metrics.serverSpeechEndToFirstGeminiAudioMs, 3000);
+    assert.equal(metrics.serverSpeechEndToFirstPlaybackMs, 3100);
+    assert.equal(metrics.lastInputPacketToFirstGeminiAudioMs, 10);
+    // Server delivery timestamps do not establish the physical end of speech.
+    assert.equal(metrics.speechEndToFirstGeminiAudioMs, null);
+    telemetry.onMicrophonePacketSent(640);
+    telemetry.onGeminiAudioChunkReceived();
+    telemetry.onTurnComplete();
+    assert.equal(
+      telemetry.getSnapshot().lastTurnMetrics!
+        .serverSpeechEndToFirstGeminiAudioMs,
+      null,
+    );
+  } finally {
+    Object.defineProperty(globalThis, "performance", {
+      configurable: true,
+      value: originalPerformance,
+    });
+  }
+});
+
+test("duration calculation with valid timestamps", () => {
+  const result = calculateElapsedMs(100.25, 250.75);
+  assert.equal(result, 150.5);
+});
+
+test("unavailable timestamp handling returns null", () => {
+  assert.equal(calculateElapsedMs(null, 100), null);
+  assert.equal(calculateElapsedMs(100, null), null);
+  assert.equal(calculateElapsedMs(null, null), null);
+  // Negative duration (clock anomaly or out-of-order)
+  assert.equal(calculateElapsedMs(200, 100), null);
+});
+
+test("pure statistics calculations (average, pps, pcm duration)", () => {
+  // Average
+  assert.equal(calculateAverage(1000, 4), 250);
+  assert.equal(calculateAverage(0, 0), null);
+  assert.equal(calculateAverage(50, -1), null);
+
+  // Packets per second
+  assert.equal(calculatePacketsPerSecond(100, 1000), 100);
+  assert.equal(calculatePacketsPerSecond(0, 1000), null);
+  assert.equal(calculatePacketsPerSecond(50, 0), null);
+
+  // PCM Duration: 16kHz, 16-bit mono = 32,000 bytes/sec -> 32 bytes/ms
+  // 256 bytes = 8 ms
+  assert.equal(calculatePcmDurationMs(256), 8);
+  assert.equal(calculatePcmDurationMs(0), null);
+});
+
+test("complete session reset across multiple sessions (no cumulative data leak)", () => {
+  const telemetry = new VoiceTelemetry();
+
+  // Session 1: Student conducts an active viva
+  telemetry.onSessionInitStart("models/gemini-2.5-flash", "balanced-v1");
+  assert.equal(telemetry.getSnapshot().vadProfile, "balanced-v1");
+  telemetry.onMicrophoneReady();
+  telemetry.onAudioPlayerReady();
+  telemetry.onGeminiConnected();
+  telemetry.onGeminiSetupComplete();
+
+  // Stream packets and receive audio
+  for (let i = 0; i < 50; i++) {
+    telemetry.onMicrophonePacketSent(256);
+  }
+  telemetry.onGeminiAudioChunkReceived();
+  telemetry.onGeminiError(new Error("Transient socket glitch"));
+  telemetry.onConnectionRetry(1);
+  telemetry.onTurnComplete();
+
+  const snap1 = telemetry.getSnapshot();
+  assert.equal(snap1.totalInputPackets, 50);
+  assert.equal(snap1.totalInputBytes, 12800);
+  assert.equal(snap1.totalOutputChunks, 1);
+  assert.equal(snap1.connectionErrorCount, 1);
+  assert.equal(snap1.connectionRetryCount, 1);
+  assert.ok(snap1.connectionSetupMs !== null);
+  assert.ok(snap1.lastTurnMetrics !== null);
+
+  telemetry.setIntentionalDisconnect(true);
+  telemetry.onSessionEnded();
+
+  // Session 2: Fresh viva started in the same browser tab
+  telemetry.onSessionInitStart("models/gemini-2.5-pro");
+
+  const snap2 = telemetry.getSnapshot();
+  // CRITICAL REGRESSION TEST: All session totals must be completely reset to zero
+  assert.notEqual(snap2.telemetrySessionId, snap1.telemetrySessionId);
+  assert.equal(snap2.modelName, "models/gemini-2.5-pro");
+  assert.equal(snap2.vadProfile, null);
+  assert.equal(snap2.totalInputPackets, 0);
+  assert.equal(snap2.totalInputBytes, 0);
+  assert.equal(snap2.totalOutputChunks, 0);
+  assert.equal(snap2.disconnectCount, 0);
+  assert.equal(snap2.connectionErrorCount, 0);
+  assert.equal(snap2.connectionRetryCount, 0);
+  assert.equal(snap2.connectionSetupMs, null);
+  assert.equal(snap2.lastTurnMetrics, null);
+  assert.equal(snap2.currentTurn, 0);
+  assert.equal(snap2.recentEvents.length, 1); // Only the new session_init_start
+});
+
+test("idempotent onSessionEnded prevents duplicate termination events", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+
+  telemetry.onMicrophonePacketSent(256);
+  telemetry.onGeminiAudioChunkReceived();
+
+  // First session end (e.g. from finishConclusion)
+  telemetry.onSessionEnded();
+  const snap1 = telemetry.getSnapshot();
+  const eventCount1 = snap1.recentEvents.length;
+
+  // Second session end (e.g. from React component unmount useEffect)
+  telemetry.onSessionEnded();
+  const snap2 = telemetry.getSnapshot();
+  const eventCount2 = snap2.recentEvents.length;
+
+  // Must not record duplicate session_ended events
+  assert.equal(eventCount1, eventCount2);
+});
+
+test("intentional disconnect does not increment disconnectCount", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+
+  // Normal teardown: flag intentional disconnect before closing socket
+  telemetry.setIntentionalDisconnect(true);
+  telemetry.onGeminiDisconnected();
+
+  const snap = telemetry.getSnapshot();
+  assert.equal(snap.disconnectCount, 0); // Must remain 0 for normal shutdown
+  assert.equal(
+    snap.recentEvents.some((e) => e.name === "gemini_closed"),
+    true,
+  );
+
+  // Unexpected drop: not intentional
+  telemetry.setIntentionalDisconnect(false);
+  telemetry.onGeminiDisconnected();
+
+  const snapUnexpected = telemetry.getSnapshot();
+  assert.equal(snapUnexpected.disconnectCount, 1);
+  assert.equal(
+    snapUnexpected.recentEvents.some((e) => e.name === "gemini_disconnected"),
+    true,
+  );
+});
+
+test("error sanitization strips credentials, tokens, and URLs", () => {
+  // Test with dangerous token URL error message
+  const dangerousError = new Error(
+    "WebSocket failed connecting to wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=AIzaSyA123SecretKey&auth_token=auth_tokens/sample_ephemeral_token_xyz",
+  );
+
+  const sanitized = sanitizeErrorMessage(dangerousError);
+
+  assert.equal(sanitized.error_type, "Error");
+  assert.equal(sanitized.error_category, "gemini_connection");
+  // Must NOT contain the raw API key or token
+  assert.ok(!sanitized.safe_message.includes("AIzaSyA123SecretKey"));
+  assert.ok(!sanitized.safe_message.includes("sample_ephemeral_token_xyz"));
+  assert.ok(sanitized.safe_message.includes("[REDACTED_WS_URL]"));
+});
+
+test("microphone transport aggregation without per-packet emission", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+
+  // Send 10 packets of 256 bytes each
+  for (let i = 0; i < 10; i++) {
+    telemetry.onMicrophonePacketSent(256);
+  }
+
+  const snap = telemetry.getSnapshot();
+  assert.equal(snap.totalInputPackets, 10);
+  assert.equal(snap.totalInputBytes, 2560);
+  assert.equal(snap.currentTurn, 1);
+});
+
+test("microphone format and pressure diagnostics reset per session", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+  telemetry.onMicrophoneFormat({
+    processingSampleRate: 48000,
+    trackSampleRate: null,
+    outputSampleRate: 16000,
+    packetTargetMs: 20,
+    resamplingActive: true,
+  });
+  telemetry.onMicrophoneDrop(
+    "worklet_backpressure",
+    3,
+    { microphoneState: "active", playbackState: "idle" },
+    4,
+  );
+  telemetry.onMicrophoneDiagnostics({
+    requested: {
+      channelCount: 1,
+      sampleRate: 16000,
+      androidInputPreset: "voiceCommunication",
+      iosVoiceProcessing: true,
+    },
+    applied: { sampleRate: 48000, channelCount: 1 },
+  });
+  telemetry.onMicrophoneLevel({
+    rmsDbfs: -30,
+    peakDbfs: -10,
+    clippedSampleRatio: 0,
+  });
+  telemetry.onMicrophoneError("unavailable");
+  assert.equal(
+    telemetry.getSnapshot().microphoneFormat?.processingSampleRate,
+    48000,
+  );
+  assert.equal(
+    telemetry.getSnapshot().microphoneDiagnostics?.applied.sampleRate,
+    48000,
+  );
+  assert.equal(telemetry.getSnapshot().microphoneLevel?.rmsDbfs, -30);
+  assert.equal(telemetry.getSnapshot().microphoneErrorCode, "unavailable");
+  assert.equal(telemetry.getSnapshot().connectionErrorCount, 0);
+  assert.doesNotMatch(
+    JSON.stringify(telemetry.getSnapshot()),
+    /deviceId|groupId|raw_audio/,
+  );
+  assert.equal(telemetry.getSnapshot().inputPacketsDropped, 3);
+  telemetry.onSessionInitStart();
+  assert.equal(telemetry.getSnapshot().microphoneFormat, null);
+  assert.equal(telemetry.getSnapshot().microphoneDiagnostics, null);
+  assert.equal(telemetry.getSnapshot().microphoneLevel, null);
+  assert.equal(telemetry.getSnapshot().microphoneErrorCode, null);
+  assert.equal(telemetry.getSnapshot().inputPacketsDropped, 0);
+  assert.equal(
+    telemetry.getSnapshot().inputContinuity.dropCounts.worklet_backpressure,
+    0,
+  );
+  assert.equal(
+    telemetry.getSnapshot().inputContinuity.recentAnomalies.length,
+    0,
+  );
+});
+
+test("input continuity separates drop reasons, intentional mute, and user markers", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+  const context = { microphoneState: "active", playbackState: "playing" };
+  telemetry.onMicrophonePacketObserved({ sequence: 1, captureToMainAgeMs: 5 });
+  telemetry.onMicrophonePacketObserved({ sequence: 4, captureToMainAgeMs: 12 });
+  telemetry.onMicrophoneDrop("worklet_backpressure", 2, context, 4);
+  telemetry.onMicrophoneDrop("stale_main", 1, context, 4);
+  telemetry.onMicrophoneDrop("transport_unready", 1, context, 5);
+  telemetry.onMicrophoneForwardingPaused("muted");
+  telemetry.markTurnTakingObservation("replied_too_early", context);
+  const snapshot = telemetry.getSnapshot();
+  assert.equal(snapshot.inputPacketsDropped, 4);
+  assert.equal(snapshot.inputContinuity.maxSequenceGap, 2);
+  assert.equal(snapshot.inputContinuity.maxWorkletDropBurst, 2);
+  assert.equal(snapshot.inputContinuity.maxCaptureToMainAgeMs, 12);
+  assert.deepEqual(snapshot.inputContinuity.dropCounts, {
+    worklet_backpressure: 2,
+    stale_main: 1,
+    forwarding_failure: 0,
+    transport_unready: 1,
+    send_failure: 0,
+  });
+  assert.equal(
+    snapshot.inputContinuity.recentAnomalies.at(-1)?.reason,
+    "replied_too_early",
+  );
+  assert.equal(snapshot.connectionErrorCount, 0);
+  assert.doesNotMatch(
+    JSON.stringify(snapshot),
+    /deviceId|groupId|raw_audio|transcript/,
+  );
+  for (let index = 0; index < 30; index++)
+    telemetry.onMicrophoneDrop("send_failure", 1, context, index + 6);
+  assert.equal(
+    telemetry.getSnapshot().inputContinuity.recentAnomalies.length,
+    24,
+  );
+});
+
+test("turn isolation and no cross-turn metric leakage", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+
+  // Turn 1
+  telemetry.onMicrophonePacketSent(256);
+  telemetry.onMicrophonePacketSent(256);
+  telemetry.onGeminiAudioChunkReceived();
+  telemetry.onPlaybackStarted();
+  telemetry.onTurnComplete();
+
+  const snap1 = telemetry.getSnapshot();
+  assert.equal(snap1.lastTurnMetrics?.turnNumber, 1);
+  assert.equal(snap1.lastTurnMetrics?.inputPacketCount, 2);
+  assert.equal(snap1.lastTurnMetrics?.outputAudioChunkCount, 1);
+  assert.equal(snap1.lastTurnMetrics?.interrupted, false);
+  // Speech end is honestly unavailable
+  assert.equal(snap1.lastTurnMetrics?.speechEndToFirstGeminiAudioMs, null);
+
+  // Turn 2
+  telemetry.onMicrophonePacketSent(512);
+  telemetry.onGeminiAudioChunkReceived();
+  telemetry.onGeminiAudioChunkReceived();
+  telemetry.onTurnComplete();
+
+  const snap2 = telemetry.getSnapshot();
+  assert.equal(snap2.lastTurnMetrics?.turnNumber, 2);
+  assert.equal(snap2.lastTurnMetrics?.inputPacketCount, 1);
+  assert.equal(snap2.lastTurnMetrics?.inputBytes, 512);
+  assert.equal(snap2.lastTurnMetrics?.outputAudioChunkCount, 2);
+});
+
+test("interrupted turn waits for a correlated clear acknowledgment", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+
+  telemetry.onMicrophonePacketSent(256);
+  telemetry.onGeminiAudioChunkReceived();
+  telemetry.onPlaybackStarted();
+
+  // Gemini sends interruption signal
+  telemetry.onInterruptionSignalReceived();
+  telemetry.onPlaybackBufferEvent({
+    type: "clear_requested",
+    generation: 1,
+    reason: "interruption",
+  });
+  telemetry.onInterruptionClearRequested();
+
+  const snap = telemetry.getSnapshot();
+  assert.equal(snap.lastTurnMetrics?.interrupted, true);
+  assert.equal(snap.lastTurnMetrics?.clearRequestToAcknowledgmentMs, null);
+  telemetry.onMicrophonePacketSent(256);
+  telemetry.onPlaybackBufferEvent({
+    type: "cleared",
+    generation: 1,
+    reason: "interruption",
+    clearAcknowledgmentMs: 12,
+  });
+  assert.equal(
+    telemetry.getSnapshot().lastTurnMetrics?.clearRequestToAcknowledgmentMs,
+    12,
+  );
+});
+
+test("first-audio transport turnaround is frozen while the microphone keeps streaming", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+  telemetry.onMicrophonePacketSent(256);
+  telemetry.onGeminiAudioChunkReceived();
+  telemetry.onMicrophonePacketSent(256);
+  telemetry.onTurnComplete();
+  assert.notEqual(
+    telemetry.getSnapshot().lastTurnMetrics
+      ?.lastInputPacketToFirstGeminiAudioMs,
+    null,
+  );
+  assert.equal(
+    telemetry.getSnapshot().lastTurnMetrics?.speechEndToFirstGeminiAudioMs,
+    null,
+  );
+});
+
+test("interruption without playback leaves playback-stop latency unavailable", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+  telemetry.onMicrophonePacketSent(256);
+  telemetry.onInterruptionSignalReceived();
+  telemetry.onInterruptionWithoutPlayback();
+
+  const snap = telemetry.getSnapshot();
+  assert.equal(snap.lastTurnMetrics?.interrupted, true);
+  assert.equal(snap.lastTurnMetrics?.clearRequestToAcknowledgmentMs, null);
+  assert.equal(
+    snap.recentEvents.some(
+      (event) => event.name === "playback_stopped_interruption",
+    ),
+    false,
+  );
+});
+
+test("bounded recent event history does not exceed 20 items", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+
+  // Generate 35 events
+  for (let i = 0; i < 35; i++) {
+    telemetry.onMicrophonePacketSent(128);
+    telemetry.onGeminiAudioChunkReceived();
+    telemetry.onTurnComplete();
+  }
+
+  const snap = telemetry.getSnapshot();
+  assert.ok(snap.recentEvents.length <= 20);
+});
+
+test("playback accounting remains local and resets for the next session", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+  telemetry.onPlaybackBufferEvent({
+    type: "accepted",
+    generation: 0,
+    chunkId: 1,
+    samples: 2400,
+    queueDepthMs: 100,
+    stats: {
+      receivedSamples: 2400,
+      storedSamples: 2400,
+      playedSamples: 0,
+      clearedSamples: 0,
+      rejectedSamples: 0,
+      waitingSilenceSamples: 0,
+    },
+  });
+  const snapshot = telemetry.getSnapshot();
+  assert.equal(snapshot.playbackBuffer.stats?.storedSamples, 2400);
+  assert.equal(snapshot.playbackBuffer.recentEvents.length, 1);
+  telemetry.onPlaybackBufferEvent({
+    type: "transferred",
+    generation: 0,
+    admissionToTransferMs: 18,
+    capacityWaitMs: 4,
+    conversionTransferMs: 2,
+    setupWaitMs: 10,
+    resumeWaitMs: 3,
+  });
+  telemetry.onPlaybackBufferEvent({
+    type: "started",
+    generation: 0,
+    admissionToFirstRenderMs: 120,
+  });
+  assert.equal(
+    telemetry.getSnapshot().playbackBuffer.maxAdmissionToTransferMs,
+    18,
+  );
+  assert.equal(
+    telemetry.getSnapshot().playbackBuffer.lastAdmissionToFirstRenderMs,
+    120,
+  );
+  assert.equal(
+    JSON.stringify(snapshot.playbackBuffer).includes("deviceId"),
+    false,
+  );
+  telemetry.onSessionInitStart();
+  assert.equal(telemetry.getSnapshot().playbackBuffer.stats, null);
+  assert.deepEqual(telemetry.getSnapshot().playbackBuffer.recentEvents, []);
+  assert.equal(
+    telemetry.getSnapshot().playbackBuffer.maxAdmissionToTransferMs,
+    null,
+  );
+});
+
+test("automatic kickoff and initialization-to-first-audio diagnostics are session scoped", () => {
+  const telemetry = new VoiceTelemetry();
+  telemetry.onSessionInitStart();
+  telemetry.onAutomaticKickoff(true);
+  telemetry.onGeminiAudioChunkReceived();
+  telemetry.onGeminiAudioChunkReceived();
+  const events = telemetry.getSnapshot().recentEvents;
+  assert.equal(
+    events.filter((event) => event.name === "automatic_kickoff_sent").length,
+    1,
+  );
+  assert.equal(
+    events.filter(
+      (event) => event.name === "session_init_to_first_gemini_audio",
+    ).length,
+    1,
+  );
+  telemetry.onSessionInitStart();
+  assert.equal(
+    telemetry
+      .getSnapshot()
+      .recentEvents.some(
+        (event) => event.name === "session_init_to_first_gemini_audio",
+      ),
+    false,
+  );
+  telemetry.onAutomaticKickoff(false);
+  assert.equal(
+    telemetry
+      .getSnapshot()
+      .recentEvents.some((event) => event.name === "automatic_kickoff_failed"),
+    true,
+  );
+});
+
+test("production startup analytics record send outcome, received audio and rendered playback once per session", () => {
+  let now = 100;
+  jest.spyOn(performance, "now").mockImplementation(() => now);
+  const captured: Record<string, unknown>[] = [];
+  mockCapture.mockImplementation(
+    (event: string, properties?: Record<string, unknown>) => {
+      if (event === "voice_startup" && properties) captured.push(properties);
+    },
+  );
+
+  try {
+    const telemetry = new VoiceTelemetry();
+    telemetry.onSessionInitStart("gemini-4-live", "balanced-v1");
+    const firstId = telemetry.getSnapshot().telemetrySessionId;
+    now = 120;
+    telemetry.onAutomaticKickoff(true);
+    telemetry.onAutomaticKickoff(true);
+    now = 150;
+    telemetry.onGeminiAudioChunkReceived();
+    now = 170;
+    telemetry.onGeminiAudioChunkReceived();
+    telemetry.onPlaybackStarted();
+    telemetry.onPlaybackStarted();
+    telemetry.onTurnComplete();
+    now = 200;
+    telemetry.onGeminiAudioChunkReceived();
+    telemetry.onPlaybackStarted();
+    assert.deepEqual(captured, [
+      {
+        telemetry_session_id: firstId,
+        model_name: "gemini-4-live",
+        vad_profile: "balanced-v1",
+        startup_stage: "kickoff",
+        kickoff_send_accepted: true,
+      },
+      {
+        telemetry_session_id: firstId,
+        model_name: "gemini-4-live",
+        vad_profile: "balanced-v1",
+        startup_stage: "first_audio",
+        kickoff_send_accepted: true,
+        session_init_to_first_gemini_audio_ms: 50,
+      },
+      {
+        telemetry_session_id: firstId,
+        model_name: "gemini-4-live",
+        vad_profile: "balanced-v1",
+        startup_stage: "first_playback",
+        kickoff_send_accepted: true,
+        session_init_to_first_gemini_audio_ms: 50,
+        session_init_to_first_playback_ms: 70,
+      },
+    ]);
+    telemetry.onSessionEnded();
+    telemetry.onSessionEnded();
+    assert.equal(captured.length, 3);
+
+    now = 300;
+    telemetry.onSessionInitStart();
+    const secondId = telemetry.getSnapshot().telemetrySessionId;
+    assert.notEqual(secondId, firstId);
+    telemetry.onAutomaticKickoff(false);
+    telemetry.onAutomaticKickoff(false);
+    telemetry.onSessionEnded();
+    assert.deepEqual(captured[3], {
+      telemetry_session_id: secondId,
+      startup_stage: "kickoff",
+      kickoff_send_accepted: false,
+    });
+    assert.equal(captured.length, 4);
+
+    now = 400;
+    telemetry.onSessionInitStart();
+    telemetry.onAutomaticKickoff(true);
+    now = 430;
+    telemetry.onGeminiAudioChunkReceived();
+    now = 440;
+    telemetry.onPlaybackStarted();
+    assert.equal(captured[5].session_init_to_first_gemini_audio_ms, 30);
+    assert.equal(captured[6].session_init_to_first_playback_ms, 40);
+    assert.equal(captured.length, 7);
+  } finally {
+    jest.restoreAllMocks();
+    mockCapture.mockReset();
+  }
+});
