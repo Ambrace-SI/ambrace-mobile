@@ -74,6 +74,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Sign-in is always on ink, whatever the phone or the student chose: it is
+ * the first thing anyone sees of Ambrace.
+ */
+export function InkTheme({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  const value = useMemo(
+    () => ({ ...theme, colors: darkColors, scheme: "dark" as const }),
+    [theme],
+  );
+  return (
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  );
+}
+
 export function useTheme(): ThemeValue {
   const value = useContext(ThemeContext);
   if (!value) throw new Error("useTheme must be used inside ThemeProvider");

@@ -3,7 +3,14 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useKeepAwake } from "expo-keep-awake";
 import { type Href, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler, Pressable, StyleSheet, View } from "react-native";
+import {
+  BackHandler,
+  Linking,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { AudioManager } from "react-native-audio-api";
 
 import { Button } from "@/components/ui/button";
 import { StatePanel } from "@/components/ui/feedback";
@@ -91,6 +98,9 @@ export default function VivaScreen() {
   const [startError, setStartError] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  // Set while the microphone still has to be allowed; nothing starts before.
+  const [micAsk, setMicAsk] = useState<"explain" | "blocked" | null>(null);
+  const waiting = useRef<(() => void) | null>(null);
 
   const here = useRef(true);
   const begun = useRef(false);
@@ -118,10 +128,34 @@ export default function VivaScreen() {
       router.back();
       return;
     }
-    void begin(taken, studentName);
+    const start = () => void begin(taken, studentName);
+    // A viva is created only once the microphone is allowed. The first time,
+    // one screen says why before Android asks.
+    AudioManager.checkRecordingPermissions()
+      .then((status) => {
+        if (!here.current) return;
+        if (status === "Granted") return start();
+        waiting.current = start;
+        setMicAsk("explain");
+      })
+      // If the phone cannot say, the engine asks and reports any refusal.
+      .catch(start);
     // Runs once: the launch is consumed and cannot be replayed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function allowMicrophone() {
+    const status = await AudioManager.requestRecordingPermissions().catch(
+      () => "Denied" as const,
+    );
+    if (!here.current) return;
+    if (status !== "Granted") {
+      setMicAsk("blocked");
+      return;
+    }
+    setMicAsk(null);
+    waiting.current?.();
+  }
 
   async function begin(taken: VivaLaunch, name: string) {
     const selection = launchSelection(taken);
@@ -254,6 +288,50 @@ export default function VivaScreen() {
   const scope = selection
     ? `${selection.subject_name} · ${selection.chapters[0].name}`
     : "";
+
+  if (micAsk) {
+    const blocked = micAsk === "blocked";
+    return (
+      <Screen
+        scroll={false}
+        footer={
+          <>
+            <Button
+              label={blocked ? "Open settings" : "Continue"}
+              onPress={() =>
+                blocked ? void Linking.openSettings() : void allowMicrophone()
+              }
+            />
+            <Button
+              variant="ghost"
+              label={blocked ? "Go back" : "Not now"}
+              onPress={() => router.back()}
+            />
+          </>
+        }
+      >
+        <View style={styles.ask}>
+          <View style={[styles.askIcon, { backgroundColor: colors.muted }]}>
+            <Feather
+              name={blocked ? "mic-off" : "mic"}
+              size={32}
+              color={colors.foreground}
+            />
+          </View>
+          <Text variant="title" center accessibilityRole="header">
+            {blocked
+              ? "The microphone is turned off"
+              : "Your examiner needs to hear you"}
+          </Text>
+          <Text tone="muted" center style={styles.note}>
+            {blocked
+              ? "Allow the microphone for Ambrace in your phone's settings, then start your viva again."
+              : "A viva is a spoken conversation. Ambrace uses your microphone only while a viva is on. Your phone will ask you to allow it next."}
+          </Text>
+        </View>
+      </Screen>
+    );
+  }
 
   if (ended) {
     return (
@@ -501,6 +579,19 @@ const styles = StyleSheet.create({
   left: { height: 3, borderRadius: 2 },
   stage: { alignItems: "center", gap: spacing.md, paddingTop: spacing.xl },
   note: { maxWidth: 320 },
+  ask: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.md,
+  },
+  askIcon: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   checks: {
     flex: 1,
     alignSelf: "center",

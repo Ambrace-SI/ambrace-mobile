@@ -2,7 +2,13 @@ import { Feather } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchUserAttributes } from "aws-amplify/auth";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler, Pressable, StyleSheet, View } from "react-native";
+import {
+  BackHandler,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 
 import { PhoneField } from "@/components/forms/phone-field";
 import { Button } from "@/components/ui/button";
@@ -30,7 +36,7 @@ import {
   validateRequired,
 } from "@/lib/onboarding/profile-form";
 import { useTheme } from "@/theme/theme";
-import { radius, spacing } from "@/theme/tokens";
+import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 import {
   type AccountType,
   BOARD_LABELS,
@@ -39,7 +45,18 @@ import {
   type Me,
 } from "@/types/profile";
 
-type Step = "who" | "basics" | "extras";
+type Step = "who" | "name" | "phone" | "class" | "board" | "school";
+
+/** One question per screen. Board and school are optional and come last. */
+const STEPS: Record<AccountType, Step[]> = {
+  student: ["who", "name", "phone", "class", "board", "school"],
+  teacher: ["who", "name", "phone"],
+};
+/** The answer that completes the required details, which are saved there. */
+const LAST_REQUIRED: Record<AccountType, Step> = {
+  student: "class",
+  teacher: "phone",
+};
 
 const CLASS_OPTIONS = CLASS_LEVELS.map((level) => ({
   value: level,
@@ -56,23 +73,46 @@ function saveErrorMessage(error: unknown): string {
     : "We couldn't save that. Check your connection and try again.";
 }
 
+/** The problems with the one answer this step asks for. */
+function errorsFor(step: Step, draft: ProfileDraft): ProfileErrors {
+  if (step === "school") return validateOptional(draft);
+  const field =
+    step === "name"
+      ? "name"
+      : step === "phone"
+        ? "phoneNumber"
+        : step === "class"
+          ? "classLevel"
+          : null;
+  const problem = field ? validateRequired(draft)[field] : undefined;
+  return field && problem ? { [field]: problem } : {};
+}
+
 /**
- * First-run setup. The required details are saved at the end of step two,
- * so a student who closes the app on the optional step is still set up.
- * Until the last step is answered the saved profile is held back from the
- * rest of the app, which would otherwise swap this screen for home.
+ * First-run setup. The required details are saved as soon as the last of
+ * them is answered, so a student who closes the app on an optional question
+ * is still set up. Until the last question is answered the saved profile is
+ * held back from the rest of the app, which would otherwise swap this screen
+ * for home.
  */
 export default function OnboardingScreen() {
   const queryClient = useQueryClient();
+  const { colors } = useTheme();
   // Saved without touching the shared profile cache: see the note above.
   const save = useMutation({ mutationFn: saveProfile });
   const [step, setStep] = useState<Step>("who");
   const [draft, setDraft] = useState<ProfileDraft>(EMPTY_DRAFT);
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [extrasPending, setExtrasPending] = useState(false);
-  const saved = useRef<Me | null>(null);
   const nameTouched = useRef(false);
+
+  const steps = STEPS[draft.accountType];
+  const at = steps.indexOf(step);
+  const last = at === steps.length - 1;
+  const student = draft.accountType === "student";
+  // Once the required details are saved there is no going back over them.
+  const canGoBack =
+    at > 0 && steps[at - 1] !== LAST_REQUIRED[draft.accountType];
 
   const patch = (changes: Partial<ProfileDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
@@ -91,261 +131,250 @@ export default function OnboardingScreen() {
     };
   }, []);
 
-  // The phone's back button steps back through the form instead of leaving it.
+  const goBack = () => {
+    setErrors({});
+    setFormError(null);
+    setStep(steps[at - 1]);
+  };
+
+  // The phone's back button steps back through the questions instead of
+  // leaving them.
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        if (step === "basics") {
-          setStep("who");
-          return true;
-        }
-        return step === "extras";
+        if (canGoBack && !save.isPending) goBack();
+        return at > 0;
       },
     );
     return () => subscription.remove();
-  }, [step]);
+    // `goBack` only reads the step this effect already depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, canGoBack, save.isPending]);
 
-  const finish = (me: Me) => queryClient.setQueryData(ME_KEY, me);
-
-  const saveBasics = async () => {
-    const found = validateRequired(draft);
+  const next = async () => {
+    const found = errorsFor(step, draft);
     setErrors(found);
     setFormError(null);
     if (hasErrors(found)) return;
+    Keyboard.dismiss();
+
+    const required = step === LAST_REQUIRED[draft.accountType];
+    if (!required && !last) {
+      setStep(steps[at + 1]);
+      return;
+    }
+    let me: Me;
     try {
-      const me = await save.mutateAsync(
-        toProfileUpdate(draft, { includeOptional: false }),
+      me = await save.mutateAsync(
+        toProfileUpdate(draft, { includeOptional: !required }),
       );
-      track("onboarding_completed", {
-        account_type: draft.accountType,
-        class_level: draft.accountType === "student" ? draft.classLevel : null,
-      });
-      if (draft.accountType === "student") {
-        saved.current = me;
-        setStep("extras");
-      } else {
-        finish(me);
-      }
     } catch (error) {
       setFormError(saveErrorMessage(error));
+      return;
     }
-  };
-
-  const saveExtras = async () => {
-    const found = validateOptional(draft);
-    setErrors(found);
-    setFormError(null);
-    if (hasErrors(found)) return;
-    setExtrasPending(true);
-    try {
-      const me = await save.mutateAsync(
-        toProfileUpdate(draft, { includeOptional: true }),
-      );
+    if (required) {
+      track("onboarding_completed", {
+        account_type: draft.accountType,
+        class_level: student ? draft.classLevel : null,
+      });
+    } else {
       track("onboarding_extras_saved", {
         board: draft.board,
         has_school: Boolean(draft.schoolName.trim()),
       });
-      finish(me);
-    } catch (error) {
-      setFormError(saveErrorMessage(error));
-    } finally {
-      setExtrasPending(false);
     }
+    if (last) queryClient.setQueryData(ME_KEY, me);
+    else setStep(steps[at + 1]);
   };
 
-  const totalSteps = draft.accountType === "teacher" ? 2 : 3;
-  const stepNumber = step === "who" ? 1 : step === "basics" ? 2 : 3;
-  const firstName = draft.name.trim().split(/\s+/)[0] ?? "";
+  const choose = (accountType: AccountType) => {
+    patch({ accountType, classLevel: null });
+    setStep("name");
+  };
 
-  if (step === "who") {
-    return (
-      <Screen
-        footer={
+  const heading: Record<Step, [title: string, description: string]> = {
+    who: ["Welcome to Ambrace", "Who will be using this account?"],
+    name: [
+      "What should we call you?",
+      student
+        ? "Your examiner will greet you by this name."
+        : "Your students will see this name on the vivas you set. For example, Mrs Sharma.",
+    ],
+    phone: [
+      "What's your phone number?",
+      "Your WhatsApp number, if you have one.",
+    ],
+    class: [
+      "Which class are you in?",
+      "Your examiner asks from your class's syllabus.",
+    ],
+    board: [
+      "Which board do you follow?",
+      "This helps match questions to your syllabus. You can skip it and add it later.",
+    ],
+    school: [
+      "Where do you study?",
+      "Both are optional. You can add them later from your profile.",
+    ],
+  };
+  const [title, description] = heading[step];
+
+  return (
+    <Screen
+      footer={
+        step === "who" ? (
           <Button
             variant="ghost"
             label="Sign out"
             onPress={() => void leaveAmbrace()}
           />
-        }
-      >
-        <Progress step={stepNumber} total={totalSteps} />
-        <Text variant="display">Welcome to Ambrace</Text>
-        <Text tone="muted">
-          Who will be using this account? You can change it later in Settings.
-        </Text>
-        <WhoCard
-          icon="book-open"
-          title="I'm a student"
-          body="Practise vivas and see how you're doing."
-          onPress={() => choose("student")}
-        />
-        <WhoCard
-          icon="users"
-          title="I'm a teacher"
-          body="Set vivas for your class and read their reports."
-          onPress={() => choose("teacher")}
-        />
-      </Screen>
-    );
-  }
-
-  if (step === "basics") {
-    const student = draft.accountType === "student";
-    return (
-      <Screen
-        footer={
-          <>
-            <Button
-              label={student ? "Continue" : "Finish"}
-              busyLabel="Saving…"
-              busy={save.isPending}
-              onPress={saveBasics}
+        ) : (
+          <Button
+            label={
+              last
+                ? "Finish"
+                : step === "board" && !draft.board
+                  ? "Skip"
+                  : "Continue"
+            }
+            busyLabel="Saving…"
+            busy={save.isPending}
+            onPress={next}
+          />
+        )
+      }
+    >
+      <View style={styles.top}>
+        {canGoBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to the last question"
+            disabled={save.isPending}
+            onPress={goBack}
+            style={styles.back}
+          >
+            <Feather name="arrow-left" size={22} color={colors.foreground} />
+          </Pressable>
+        ) : null}
+        <View
+          style={styles.segments}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={`Question ${at + 1} of ${steps.length}`}
+          accessibilityValue={{ min: 1, max: steps.length, now: at + 1 }}
+        >
+          {steps.map((name, index) => (
+            <View
+              key={name}
+              style={[
+                styles.segment,
+                {
+                  backgroundColor:
+                    index <= at ? colors.foreground : colors.muted,
+                },
+              ]}
             />
-            <Button
-              variant="ghost"
-              label="Back"
-              disabled={save.isPending}
-              onPress={() => setStep("who")}
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.heading}>
+        <Text variant="display" accessibilityRole="header">
+          {title}
+        </Text>
+        <Text tone="muted">{description}</Text>
+      </View>
+      {formError ? <Notice tone="danger">{formError}</Notice> : null}
+
+      {/* Keyed by step so each question starts with its own focused field. */}
+      <View key={step} style={styles.answer}>
+        {step === "who" ? (
+          <>
+            <WhoCard
+              icon="book-open"
+              title="I'm a student"
+              body="Practise vivas and see how you're doing."
+              onPress={() => choose("student")}
+            />
+            <WhoCard
+              icon="users"
+              title="I'm a teacher"
+              body="Set vivas for your class and read their reports."
+              onPress={() => choose("teacher")}
             />
           </>
-        }
-      >
-        <Progress step={stepNumber} total={totalSteps} />
-        <Text variant="display">Let&apos;s get you set up</Text>
-        <Text tone="muted">
-          {student
-            ? "Two quick things, so your examiner knows who they're talking to and what to ask."
-            : "Your students will see this name on the vivas you set."}
-        </Text>
-        {formError ? <Notice tone="danger">{formError}</Notice> : null}
-        <TextField
-          label="What should we call you?"
-          value={draft.name}
-          onChangeText={(name) => {
-            nameTouched.current = true;
-            patch({ name });
-          }}
-          error={errors.name}
-          hint={
-            student
-              ? "Your examiner will greet you by this name."
-              : "For example, Mrs Sharma."
-          }
-          maxLength={NAME_MAX_LENGTH}
-          autoCapitalize="words"
-          autoComplete="name"
-          textContentType="name"
-        />
-        <PhoneField
-          country={draft.phoneCountry}
-          number={draft.phoneNumber}
-          onChange={({ country, number }) =>
-            patch({ phoneCountry: country, phoneNumber: number })
-          }
-          error={errors.phoneNumber}
-        />
-        {student ? (
+        ) : step === "name" ? (
+          <TextField
+            label="Your name"
+            value={draft.name}
+            onChangeText={(name) => {
+              nameTouched.current = true;
+              patch({ name });
+            }}
+            error={errors.name}
+            maxLength={NAME_MAX_LENGTH}
+            autoCapitalize="words"
+            autoComplete="name"
+            textContentType="name"
+            autoFocus
+            returnKeyType="next"
+            onSubmitEditing={next}
+          />
+        ) : step === "phone" ? (
+          <PhoneField
+            country={draft.phoneCountry}
+            number={draft.phoneNumber}
+            onChange={({ country, number }) =>
+              patch({ phoneCountry: country, phoneNumber: number })
+            }
+            error={errors.phoneNumber}
+            autoFocus
+          />
+        ) : step === "class" ? (
           <ChoiceChips
-            legend="Which class are you in?"
+            large
+            legend={title}
             options={CLASS_OPTIONS}
             value={draft.classLevel}
             onChange={(classLevel) => patch({ classLevel })}
             error={errors.classLevel}
           />
-        ) : null}
-      </Screen>
-    );
-  }
-
-  return (
-    <Screen
-      footer={
-        <>
-          <Button
-            label="Finish"
-            busyLabel="Saving…"
-            busy={extrasPending}
-            onPress={saveExtras}
+        ) : step === "board" ? (
+          <ChoiceChips
+            large
+            legend={title}
+            options={BOARD_OPTIONS}
+            value={draft.board}
+            onChange={(board) => patch({ board })}
+            clearable
+            columns={2}
           />
-          <Button
-            variant="ghost"
-            label="Skip for now"
-            disabled={extrasPending}
-            onPress={() => saved.current && finish(saved.current)}
-          />
-        </>
-      }
-    >
-      <Progress step={stepNumber} total={totalSteps} />
-      <Text variant="display">A little more, if you like</Text>
-      <Text tone="muted">
-        You&apos;re all set{firstName ? `, ${firstName}` : ""}. These help us
-        match questions to your syllabus. Skip them now and add them whenever
-        you want.
-      </Text>
-      {formError ? <Notice tone="danger">{formError}</Notice> : null}
-      <ChoiceChips
-        legend="Your board"
-        options={BOARD_OPTIONS}
-        value={draft.board}
-        onChange={(board) => patch({ board })}
-        clearable
-        columns={2}
-      />
-      <TextField
-        label="School name"
-        optional
-        value={draft.schoolName}
-        onChangeText={(schoolName) => patch({ schoolName })}
-        error={errors.schoolName}
-        maxLength={SCHOOL_NAME_MAX_LENGTH}
-        autoCapitalize="words"
-      />
-      <TextField
-        label="School address"
-        optional
-        value={draft.schoolAddress}
-        onChangeText={(schoolAddress) => patch({ schoolAddress })}
-        error={errors.schoolAddress}
-        maxLength={SCHOOL_ADDRESS_MAX_LENGTH}
-        multiline
-      />
-    </Screen>
-  );
-
-  function choose(accountType: AccountType) {
-    patch({ accountType, classLevel: null });
-    setErrors({});
-    setStep("basics");
-  }
-}
-
-function Progress({ step, total }: { step: number; total: number }) {
-  const { colors } = useTheme();
-  return (
-    <View
-      style={styles.progress}
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={`Step ${step} of ${total}`}
-      accessibilityValue={{ min: 1, max: total, now: step }}
-    >
-      <View style={styles.segments}>
-        {Array.from({ length: total }, (_, index) => (
-          <View
-            key={index}
-            style={[
-              styles.segment,
-              { backgroundColor: index < step ? colors.ember : colors.border },
-            ]}
-          />
-        ))}
+        ) : (
+          <>
+            <TextField
+              label="School name"
+              optional
+              value={draft.schoolName}
+              onChangeText={(schoolName) => patch({ schoolName })}
+              error={errors.schoolName}
+              maxLength={SCHOOL_NAME_MAX_LENGTH}
+              autoCapitalize="words"
+              autoFocus
+            />
+            <TextField
+              label="School address"
+              optional
+              value={draft.schoolAddress}
+              onChangeText={(schoolAddress) => patch({ schoolAddress })}
+              error={errors.schoolAddress}
+              maxLength={SCHOOL_ADDRESS_MAX_LENGTH}
+              multiline
+            />
+          </>
+        )}
       </View>
-      <Text variant="label" tone="muted">
-        Step {step} of {total}
-      </Text>
-    </View>
+    </Screen>
   );
 }
 
@@ -365,14 +394,9 @@ function WhoCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${body}`}
+      android_ripple={{ color: colors.pill }}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        {
-          backgroundColor: colors.card,
-          borderColor: pressed ? colors.foreground : colors.border,
-        },
-      ]}
+      style={[styles.card, { backgroundColor: colors.card }]}
     >
       <View style={[styles.cardIcon, { backgroundColor: colors.muted }]}>
         <Feather name={icon} size={22} color={colors.foreground} />
@@ -389,22 +413,36 @@ function WhoCard({
 }
 
 const styles = StyleSheet.create({
-  progress: { gap: spacing.sm, marginBottom: spacing.sm },
-  segments: { flexDirection: "row", gap: spacing.xs + 2 },
+  top: {
+    minHeight: MIN_TOUCH_TARGET,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  back: {
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET,
+    marginLeft: -10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segments: { flex: 1, flexDirection: "row", gap: spacing.xs + 2 },
   segment: { flex: 1, height: 4, borderRadius: radius.pill },
+  heading: { gap: spacing.xs },
+  answer: { gap: spacing.md },
   card: {
-    minHeight: 88,
+    minHeight: 96,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
     padding: spacing.md,
-    borderWidth: 1,
     borderRadius: radius.lg,
+    overflow: "hidden",
   },
   cardIcon: {
     width: 48,
     height: 48,
-    borderRadius: radius.md,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
   },

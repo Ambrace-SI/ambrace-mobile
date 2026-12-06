@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { OrbMark } from "@/components/app/orb-mark";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
+import { useTheme } from "@/theme/theme";
 import { spacing } from "@/theme/tokens";
 
 /** The frame around sign-in, sign-up and password reset. */
@@ -17,15 +19,17 @@ export function AuthScreen({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const { colors } = useTheme();
   return (
     <Screen footer={footer}>
       <View style={styles.brand}>
-        <Image
-          source={require("../../../assets/images/icon.png")}
-          style={styles.mark}
-          accessibilityIgnoresInvertColors
-          accessibilityLabel="Ambrace"
+        <OrbMark
+          size={72}
+          color={colors.foreground}
+          quiet={colors.mutedForeground}
+          surface={colors.background}
         />
+        <Text variant="heading">Ambrace</Text>
       </View>
       <View style={styles.heading}>
         <Text variant="display">{title}</Text>
@@ -37,8 +41,13 @@ export function AuthScreen({
 }
 
 const styles = StyleSheet.create({
-  brand: { marginTop: spacing.lg },
-  mark: { width: 56, height: 56, borderRadius: 14 },
+  brand: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginTop: spacing.lg,
+    marginLeft: -6,
+  },
   heading: { gap: spacing.xs, marginTop: spacing.md },
   form: { gap: spacing.md, marginTop: spacing.md },
 });

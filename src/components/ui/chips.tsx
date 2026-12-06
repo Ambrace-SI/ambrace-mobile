@@ -13,6 +13,11 @@ type ChoiceChipsProps<Value extends string | number> = {
   /** When true, pressing the chosen chip again clears it. */
   clearable?: boolean;
   columns?: number;
+  /**
+   * Big tiles for a screen that asks only this question; the screen's own
+   * heading is the legend, so it is not drawn twice.
+   */
+  large?: boolean;
   error?: string | null;
   hint?: string;
 };
@@ -25,6 +30,7 @@ export function ChoiceChips<Value extends string | number>({
   onChange,
   clearable = false,
   columns = 4,
+  large = false,
   error,
   hint,
 }: ChoiceChipsProps<Value>) {
@@ -35,9 +41,11 @@ export function ChoiceChips<Value extends string | number>({
       accessibilityRole="radiogroup"
       accessibilityLabel={legend}
     >
-      <Text variant="small" style={styles.legend}>
-        {legend}
-      </Text>
+      {large ? null : (
+        <Text variant="small" style={styles.legend}>
+          {legend}
+        </Text>
+      )}
       <View style={styles.grid}>
         {options.map((option) => {
           const selected = option.value === value;
@@ -52,10 +60,10 @@ export function ChoiceChips<Value extends string | number>({
               }
               style={({ pressed }) => [
                 styles.chip,
+                large && styles.large,
                 {
                   flexBasis: `${100 / columns - 3}%`,
-                  backgroundColor: selected ? colors.primary : colors.card,
-                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? colors.primary : colors.muted,
                   opacity: pressed ? 0.85 : 1,
                 },
               ]}
@@ -95,9 +103,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minHeight: MIN_TOUCH_TARGET,
     paddingHorizontal: spacing.sm,
-    borderWidth: 1,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
   },
+  large: { minHeight: 72, borderRadius: radius.lg },
 });

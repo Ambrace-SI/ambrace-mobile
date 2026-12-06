@@ -1,16 +1,20 @@
 import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 
-import { useTheme } from "@/theme/theme";
+import { InkTheme } from "@/theme/theme";
+import { darkColors } from "@/theme/tokens";
 
 export default function AuthLayout() {
-  const { colors } = useTheme();
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: colors.background },
-      }}
-    />
+    <InkTheme>
+      <StatusBar style="light" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: darkColors.background },
+        }}
+      />
+    </InkTheme>
   );
 }
 
