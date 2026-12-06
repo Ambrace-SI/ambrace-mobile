@@ -65,6 +65,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      // Named outright, so a screen reader never reads an icon's glyph.
+      accessibilityLabel={busy && busyLabel ? busyLabel : label}
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       {...others}

@@ -72,6 +72,10 @@ export default function AppLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
+          // Forward slides in from the right and Back slides out, so a screen
+          // change says which way the student went. Android skips it when
+          // the phone is set to remove animations.
+          animation: "slide_from_right",
           contentStyle: { backgroundColor: colors.background },
         }}
       >

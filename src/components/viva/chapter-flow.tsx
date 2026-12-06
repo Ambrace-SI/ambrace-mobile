@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -128,6 +129,8 @@ function SubjectStep({
   onPicked: () => void;
 }) {
   const { colors } = useTheme();
+  // Two tiles a row split long subject names mid-word once text is enlarged.
+  const { fontScale } = useWindowDimensions();
   return (
     <ScrollView
       contentContainerStyle={styles.step}
@@ -151,6 +154,7 @@ function SubjectStep({
               }}
               style={[
                 styles.tile,
+                fontScale > 1.3 && styles.wideTile,
                 {
                   backgroundColor: selected ? colors.primary : colors.card,
                 },
@@ -230,6 +234,7 @@ function ChapterStep({
           <Pressable
             accessibilityRole="radio"
             accessibilityState={{ selected }}
+            accessibilityLabel={`Chapter ${item.number}, ${item.chapter.name}`}
             android_ripple={{ color: colors.pill }}
             onPress={() => {
               setup.select({ type: "chapter", value: item.chapter.id });
@@ -448,6 +453,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm + 2,
     marginTop: spacing.sm,
   },
+  wideTile: { flexBasis: "100%" },
   tile: {
     flexBasis: "47%",
     flexGrow: 1,

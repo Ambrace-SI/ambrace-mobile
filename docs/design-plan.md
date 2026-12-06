@@ -3,9 +3,12 @@
 Written 2026-12-06 after looking at every tab, a report and a sheet on the
 Android emulator (dark theme) and checking the Expo SDK 58 documentation.
 Status: D1 (foundations, floating bar), D2 (Home, chapter flow), D3 (live
-viva), D4 (report, Your vivas), D5 (groups, profile, sheets) and D6 (sign-in,
-onboarding, the microphone screen) are built under AMBRACE-101; D7 is still to
-do. Sign-in has no Google button until the backend allows it. Your vivas rows cannot show subject, length or stage until the
+viva), D4 (report, Your vivas), D5 (groups, profile, sheets), D6 (sign-in,
+onboarding, the microphone screen) and D7 (screen slides, 160% text,
+screen-reader names, reduced motion) are built under AMBRACE-101. Sign-in has
+no Google button until the backend allows it. D7 was checked on the emulator
+only: listening with TalkBack and a slow-phone run still need a real phone.
+Your vivas rows cannot show subject, length or stage until the
 history API returns them. In D3 the time
 left is a thin line under the chapter name, not a ring: a ring needs a drawing
 library the app does not otherwise use. Motion uses React Native's own

@@ -123,7 +123,7 @@ export default function GroupsScreen() {
                     <Text variant="heading" numberOfLines={2}>
                       {group.name}
                     </Text>
-                    <Text variant="small" tone="muted" numberOfLines={1}>
+                    <Text variant="small" tone="muted" numberOfLines={2}>
                       {describeGroup(group)}
                     </Text>
                     {count > 0 ? (
