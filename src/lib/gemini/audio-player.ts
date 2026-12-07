@@ -1,0 +1,314 @@
+/**
+ * Examiner audio playback on the phone. The same interface as the web app's
+ * player, so the voice engine above it is unchanged; underneath, the
+ * AudioWorklet ring buffer is replaced by the native buffer queue.
+ *
+ * One spoken turn is: first chunk arrives ("started"), chunks play in order,
+ * the engine says the turn is complete, the last chunk finishes ("ended").
+ * A queue that runs dry before the turn is complete is an "underrun", not
+ * an end: the examiner is still mid-sentence and more audio is coming.
+ */
+import {
+  AudioContext,
+  AudioManager,
+  type AudioBufferQueueSourceNode,
+} from "react-native-audio-api";
+
+export interface PlaybackBufferStats {
+  receivedSamples: number;
+  storedSamples: number;
+  playedSamples: number;
+  clearedSamples: number;
+  rejectedSamples: number;
+  waitingSilenceSamples: number;
+}
+
+export type PlaybackBufferEventType =
+  | "pending"
+  | "transferred"
+  | "accepted"
+  | "rejected"
+  | "stale"
+  | "started"
+  | "ended"
+  | "underrun"
+  | "stats"
+  | "overflow"
+  | "cleared"
+  | "clear_requested"
+  | "main_overflow";
+
+export interface PlaybackBufferEvent {
+  type: PlaybackBufferEventType;
+  generation: number;
+  chunkId?: number;
+  samples?: number;
+  queueDepthMs?: number;
+  pendingEncodedBytes?: number;
+  inFlightBytes?: number;
+  clearAcknowledgmentMs?: number;
+  reason?: string;
+  stats?: PlaybackBufferStats;
+  admissionToTransferMs?: number;
+  capacityWaitMs?: number;
+  conversionTransferMs?: number;
+  setupWaitMs?: number;
+  resumeWaitMs?: number;
+  admissionToFirstRenderMs?: number;
+}
+
+export interface AudioPlayerCallbacks {
+  onPlayStart?: () => void;
+  onPlayEnd?: () => void;
+  onAudioScheduled?: (queueDurationMs: number) => void;
+  onUnderrun?: () => void;
+  onPlaybackError?: () => void;
+  onBufferEvent?: (event: PlaybackBufferEvent) => void;
+}
+
+const OUTPUT_SAMPLE_RATE_HZ = 24000;
+/** Four seconds of 16-bit audio: no single chunk from Gemini is this long. */
+const MAX_CHUNK_BYTES = OUTPUT_SAMPLE_RATE_HZ * 2 * 4;
+/** Thirty seconds queued means something upstream has gone wrong. */
+const MAX_QUEUED_SAMPLES = OUTPUT_SAMPLE_RATE_HZ * 30;
+
+/** Decodes base64 16-bit little-endian PCM into float samples, or null. */
+export function decodePcm16(base64: string): Float32Array<ArrayBuffer> | null {
+  if (
+    !base64.length ||
+    base64.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)
+  )
+    return null;
+  const binary = atob(base64);
+  if (!binary.length || binary.length % 2 || binary.length > MAX_CHUNK_BYTES)
+    return null;
+  const samples = new Float32Array(binary.length / 2);
+  for (let i = 0; i < samples.length; i++) {
+    const low = binary.charCodeAt(i * 2);
+    const high = binary.charCodeAt(i * 2 + 1);
+    const value = (high << 8) | low;
+    samples[i] = (value >= 0x8000 ? value - 0x10000 : value) / 0x8000;
+  }
+  return samples;
+}
+
+export class AudioPlayer {
+  private context: AudioContext | null = null;
+  private node: AudioBufferQueueSourceNode | null = null;
+  /** Buffers handed to the phone and not yet finished, by their native id. */
+  private queued = new Map<string, number>();
+  private queuedSamples = 0;
+  private generation = 0;
+  private nextChunkId = 0;
+  private started = false;
+  private completionRequested = false;
+  private failed = false;
+  private destroyed = false;
+  private inCall = false;
+
+  constructor(private callbacks: AudioPlayerCallbacks = {}) {}
+
+  /**
+   * Puts the phone in call mode on the loudspeaker before any sound is made.
+   * The phone's echo canceller removes only call audio from the microphone;
+   * played as media, the examiner's voice is heard as the student talking
+   * and the examiner interrupts itself.
+   */
+  async initialize(): Promise<void> {
+    AudioManager.setSystemOptions({
+      android: { mode: "inCommunication", communicationDevice: "speaker" },
+      ios: {
+        category: "playAndRecord",
+        mode: "voiceChat",
+        options: ["defaultToSpeaker", "allowBluetoothHFP"],
+      },
+    });
+    // Android 11 and older refuse call mode. They keep the media output:
+    // call audio without call mode would come out of the earpiece.
+    this.inCall = await AudioManager.setAudioSessionActivity(true).then(
+      () => true,
+      () => false,
+    );
+    if (this.destroyed) return this.leaveCall();
+    this.prepare();
+  }
+
+  private leaveCall(): void {
+    if (!this.inCall) return;
+    this.inCall = false;
+    void AudioManager.setAudioSessionActivity(false).catch(() => {});
+  }
+
+  private notify(event: PlaybackBufferEvent): void {
+    try {
+      this.callbacks.onBufferEvent?.(event);
+    } catch {
+      /* Diagnostics must not interrupt playback. */
+    }
+  }
+
+  private notifyMetric(callback: (() => void) | undefined): void {
+    try {
+      callback?.();
+    } catch {
+      /* Diagnostics must not interrupt playback. */
+    }
+  }
+
+  private queueDepthMs(): number {
+    return (this.queuedSamples / OUTPUT_SAMPLE_RATE_HZ) * 1000;
+  }
+
+  private prepare(): AudioBufferQueueSourceNode | null {
+    if (this.destroyed) return null;
+    if (this.node) return this.node;
+    const context = new AudioContext({
+      sampleRate: OUTPUT_SAMPLE_RATE_HZ,
+      androidOutputProfile: this.inCall ? "voiceCommunication" : "media",
+    });
+    const node = context.createBufferQueueSource();
+    node.onbufferended = ({ bufferId }) => this.onBufferEnded(bufferId);
+    node.connect(context.destination);
+    node.start();
+    this.context = context;
+    this.node = node;
+    return node;
+  }
+
+  playAudio(base64: string): Promise<void> {
+    if (this.destroyed || this.failed) return Promise.resolve();
+    const samples = decodePcm16(base64);
+    if (!samples || this.queuedSamples + samples.length > MAX_QUEUED_SAMPLES) {
+      this.notify({ type: "main_overflow", generation: this.generation });
+      this.failPlayback();
+      return Promise.resolve();
+    }
+
+    try {
+      const node = this.prepare();
+      const context = this.context;
+      if (!node || !context) return Promise.resolve();
+      const buffer = context.createBuffer(
+        1,
+        samples.length,
+        OUTPUT_SAMPLE_RATE_HZ,
+      );
+      buffer.copyToChannel(samples, 0);
+      const bufferId = node.enqueueBuffer(buffer);
+      this.queued.set(bufferId, samples.length);
+      this.queuedSamples += samples.length;
+    } catch {
+      this.failPlayback();
+      return Promise.resolve();
+    }
+
+    const chunkId = ++this.nextChunkId;
+    const queueDepthMs = this.queueDepthMs();
+    this.notify({
+      type: "accepted",
+      generation: this.generation,
+      chunkId,
+      samples: samples.length,
+      queueDepthMs,
+    });
+    if (!this.started) {
+      this.started = true;
+      this.completionRequested = false;
+      this.notify({ type: "started", generation: this.generation });
+      this.callbacks.onPlayStart?.();
+    }
+    this.notifyMetric(() => this.callbacks.onAudioScheduled?.(queueDepthMs));
+    return Promise.resolve();
+  }
+
+  private onBufferEnded(bufferId: string): void {
+    // A buffer cleared by an interruption can still report its end.
+    const samples = this.queued.get(bufferId);
+    if (samples === undefined || this.destroyed) return;
+    this.queued.delete(bufferId);
+    this.queuedSamples -= samples;
+    if (this.queued.size > 0) return;
+
+    if (this.completionRequested) {
+      this.endTurn();
+    } else if (this.started) {
+      this.notify({ type: "underrun", generation: this.generation });
+      this.notifyMetric(this.callbacks.onUnderrun);
+    }
+  }
+
+  private endTurn(): void {
+    const wasPlaying = this.started;
+    this.started = false;
+    this.completionRequested = false;
+    this.notify({ type: "ended", generation: this.generation });
+    if (wasPlaying) this.callbacks.onPlayEnd?.();
+  }
+
+  completeTurn(): void {
+    if (this.destroyed || this.failed) return;
+    if (!this.hasPendingAudio()) return;
+    // The queue may already have run dry while the turn was still open.
+    if (this.queued.size === 0) this.endTurn();
+    else this.completionRequested = true;
+  }
+
+  hasPendingAudio(): boolean {
+    return !this.destroyed && (this.queued.size > 0 || this.started);
+  }
+
+  private failPlayback(): void {
+    if (this.destroyed || this.failed) return;
+    this.failed = true;
+    this.stop("failure");
+    this.callbacks.onPlaybackError?.();
+  }
+
+  stop(reason = "interruption"): void {
+    if (this.destroyed) return;
+    this.generation++;
+    this.queued.clear();
+    this.queuedSamples = 0;
+    this.completionRequested = false;
+    this.started = false;
+    this.notify({
+      type: "clear_requested",
+      generation: this.generation,
+      reason,
+      queueDepthMs: 0,
+    });
+    try {
+      this.node?.clearBuffers();
+    } catch {
+      /* Nothing was queued, or the node is already gone. */
+    }
+    this.notify({
+      type: "cleared",
+      generation: this.generation,
+      reason,
+      // The native queue is cleared synchronously.
+      ...(reason === "interruption" ? { clearAcknowledgmentMs: 0 } : {}),
+    });
+  }
+
+  cleanup(): void {
+    if (this.destroyed) return;
+    this.stop("cleanup");
+    this.destroyed = true;
+    const { node, context } = this;
+    this.node = null;
+    this.context = null;
+    try {
+      if (node) {
+        node.onbufferended = null;
+        node.stop();
+        node.disconnect();
+      }
+    } catch {
+      /* Already stopped. */
+    }
+    void context?.close().catch(() => {});
+    this.leaveCall();
+  }
+}

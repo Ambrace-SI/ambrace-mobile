@@ -1,0 +1,103 @@
+name: Release (reusable)
+
+# Shared by release-dev.yml and release-prod.yml so both environments are
+# released by exactly the same steps. Not triggered directly.
+#
+# Builds run in the EAS cloud, not on this runner: iOS needs macOS and signing,
+# and EAS holds the signing keys and the store upload keys. This job only
+# starts the work, so it finishes in a few minutes; follow the build on
+# expo.dev.
+#
+# The only secret is EXPO_TOKEN, stored per GitHub Environment. The production
+# token is released only to the release branch after a reviewer approves.
+
+on:
+  workflow_call:
+    inputs:
+      github_environment:
+        description: "GitHub Environment to release through (development or production)"
+        required: true
+        type: string
+      profile:
+        description: "EAS build profile, EAS environment and update channel (preview or production)"
+        required: true
+        type: string
+      operation:
+        description: "BUILD a new native app, or UPDATE installed apps over the air"
+        required: true
+        type: string
+      platform:
+        description: "android, ios or all"
+        required: true
+        type: string
+      submit:
+        description: "After a BUILD, send it to the Play internal track / TestFlight"
+        required: false
+        type: boolean
+        default: false
+      message:
+        description: "What an UPDATE changes (shown on expo.dev)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  # Nothing is built or published from a commit that fails the checks.
+  checks:
+    uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
+
+  release:
+    name: ${{ inputs.operation }} ${{ inputs.platform }} (${{ inputs.profile }})
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.github_environment }}
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      PROFILE: ${{ inputs.profile }}
+      PLATFORM: ${{ inputs.platform }}
+      MESSAGE: ${{ inputs.message }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # This job holds EXPO_TOKEN, so package install scripts are not run.
+      # eas-cli is a locked devDependency, never fetched as "latest".
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Start the build
+        if: ${{ inputs.operation == 'BUILD' }}
+        env:
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          args=(--profile "${PROFILE}" --platform "${PLATFORM}" --non-interactive --no-wait)
+          if [ "${SUBMIT}" = "true" ]; then args+=(--auto-submit); fi
+          npx eas build "${args[@]}"
+
+      # Reaches only installed builds whose native code matches this commit
+      # (runtimeVersion policy "fingerprint"). If native code changed, nobody
+      # receives it and a BUILD is needed instead.
+      - name: Publish the over-the-air update
+        if: ${{ inputs.operation == 'UPDATE' }}
+        run: |
+          if [ -z "${MESSAGE}" ]; then
+            echo "::error::An UPDATE needs a message saying what it changes."
+            exit 1
+          fi
+          npx eas update --channel "${PROFILE}" --environment "${PROFILE}" \
+            --platform "${PLATFORM}" --message "${MESSAGE}" --non-interactive

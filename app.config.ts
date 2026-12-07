@@ -1,0 +1,65 @@
+import type { ConfigContext, ExpoConfig } from "expo/config";
+
+/**
+ * Two apps are built from this one project so they can sit side by side on a
+ * phone: "Ambrace Dev" for testing and "Ambrace" for the store. The variant
+ * comes from APP_VARIANT, which eas.json sets per build profile; a local
+ * `expo run:android` has none and gets the dev app.
+ */
+type AppVariant = "dev" | "prod";
+
+const variant: AppVariant = process.env.APP_VARIANT === "prod" ? "prod" : "dev";
+const isDev = variant === "dev";
+
+const INK = "#0b0b10";
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: isDev ? "Ambrace Dev" : "Ambrace",
+  slug: "ambrace-mobile",
+  version: "0.1.0",
+  orientation: "portrait",
+  scheme: isDev ? "ambrace-dev" : "ambrace",
+  userInterfaceStyle: "automatic",
+  icon: "./assets/images/icon.png",
+  android: {
+    package: isDev ? "in.ambrace.app.dev" : "in.ambrace.app",
+    adaptiveIcon: {
+      foregroundImage: "./assets/images/icon.png",
+      backgroundColor: INK,
+    },
+  },
+  // An over-the-air update only reaches builds whose native code matches it.
+  runtimeVersion: { policy: "fingerprint" },
+  plugins: [
+    "expo-router",
+    ["expo-splash-screen", { backgroundColor: INK }],
+    "expo-status-bar",
+    "expo-secure-store",
+    "expo-font",
+    "expo-localization",
+    [
+      "react-native-audio-api",
+      {
+        // A viva runs only while the app is on screen, so no background
+        // audio and no foreground service.
+        iosBackgroundMode: false,
+        androidForegroundService: false,
+        androidPermissions: [
+          "android.permission.RECORD_AUDIO",
+          "android.permission.MODIFY_AUDIO_SETTINGS",
+        ],
+        iosMicrophonePermission:
+          "Ambrace uses the microphone so you can speak with your examiner.",
+      },
+    ],
+    [
+      "expo-build-properties",
+      // Plain http is needed only to reach a backend running on the
+      // developer's PC, so the store app never allows it.
+      { android: { usesCleartextTraffic: isDev } },
+    ],
+  ],
+  experiments: { typedRoutes: true },
+  extra: { appVariant: variant },
+});

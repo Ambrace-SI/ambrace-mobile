@@ -1,0 +1,73 @@
+name: Release Development
+
+# Manual: run from master or an Ambrace-* branch.
+#
+#   BUILD   makes an installable test build ("Ambrace Dev", talks to
+#           api-dev.ambrace.in). Install it from the link on expo.dev.
+#   UPDATE  sends a JavaScript-only change to test builds already installed.
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "BUILD a test app, or UPDATE installed test apps over the air"
+        required: true
+        type: choice
+        default: "BUILD"
+        options:
+          - BUILD
+          - UPDATE
+      platform:
+        description: "Which phones"
+        required: true
+        type: choice
+        default: "android"
+        options:
+          - android
+          - ios
+          - all
+      message:
+        description: "For UPDATE: what this changes"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# One dev release at a time; a newer run waits rather than cancelling.
+concurrency:
+  group: ambrace-mobile-dev-release
+  cancel-in-progress: false
+
+jobs:
+  branch-guard:
+    name: Require master or an Ambrace-* branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Refuse other branches
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "${REF}" in
+            refs/heads/master|refs/heads/Ambrace-*)
+              echo "Running on ${REF}."
+              ;;
+            *)
+              echo "::error::Dev releases run from master or an Ambrace-* branch (this run is on ${REF})."
+              exit 1
+              ;;
+          esac
+
+  release:
+    needs: branch-guard
+    uses: ./.github/workflows/_release.yml
+    permissions:
+      contents: read
+    secrets: inherit
+    with:
+      github_environment: development
+      profile: preview
+      operation: ${{ inputs.operation }}
+      platform: ${{ inputs.platform }}
+      message: ${{ inputs.message }}
