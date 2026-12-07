@@ -81,6 +81,44 @@ describe("getting ready", () => {
     expect(audioPlayer.hasPendingAudio()).toBe(false);
   });
 
+  test("the examiner's voice is played as call audio on the loudspeaker, so the phone removes it from the microphone", async () => {
+    const { audioPlayer } = player();
+
+    await audioPlayer.initialize();
+
+    expect(audioApi.systemOptions).toMatchObject({
+      android: { mode: "inCommunication", communicationDevice: "speaker" },
+    });
+    expect(audioApi.sessionActivity).toEqual([true]);
+    expect(context().options.androidOutputProfile).toBe("voiceCommunication");
+
+    audioPlayer.cleanup();
+
+    expect(audioApi.sessionActivity).toEqual([true, false]);
+  });
+
+  test("a phone that refuses call mode still plays, as media", async () => {
+    audioApi.callModeRefused = true;
+    const { audioPlayer } = player();
+
+    await audioPlayer.initialize();
+    audioPlayer.cleanup();
+
+    expect(context().options.androidOutputProfile).toBe("media");
+    expect(audioApi.sessionActivity).toEqual([]);
+  });
+
+  test("a viva left while call mode was being switched on leaves it off", async () => {
+    const { audioPlayer } = player();
+
+    const ready = audioPlayer.initialize();
+    audioPlayer.cleanup();
+    await ready;
+
+    expect(audioApi.sessionActivity).toEqual([true, false]);
+    expect(audioApi.contexts).toHaveLength(0);
+  });
+
   test("audio that arrives before that still plays", async () => {
     const { audioPlayer, calls } = player();
 

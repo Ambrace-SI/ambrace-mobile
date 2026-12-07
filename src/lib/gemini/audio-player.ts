@@ -10,6 +10,7 @@
  */
 import {
   AudioContext,
+  AudioManager,
   type AudioBufferQueueSourceNode,
 } from "react-native-audio-api";
 
@@ -104,11 +105,39 @@ export class AudioPlayer {
   private completionRequested = false;
   private failed = false;
   private destroyed = false;
+  private inCall = false;
 
   constructor(private callbacks: AudioPlayerCallbacks = {}) {}
 
+  /**
+   * Puts the phone in call mode on the loudspeaker before any sound is made.
+   * The phone's echo canceller removes only call audio from the microphone;
+   * played as media, the examiner's voice is heard as the student talking
+   * and the examiner interrupts itself.
+   */
   async initialize(): Promise<void> {
+    AudioManager.setSystemOptions({
+      android: { mode: "inCommunication", communicationDevice: "speaker" },
+      ios: {
+        category: "playAndRecord",
+        mode: "voiceChat",
+        options: ["defaultToSpeaker", "allowBluetoothHFP"],
+      },
+    });
+    // Android 11 and older refuse call mode. They keep the media output:
+    // call audio without call mode would come out of the earpiece.
+    this.inCall = await AudioManager.setAudioSessionActivity(true).then(
+      () => true,
+      () => false,
+    );
+    if (this.destroyed) return this.leaveCall();
     this.prepare();
+  }
+
+  private leaveCall(): void {
+    if (!this.inCall) return;
+    this.inCall = false;
+    void AudioManager.setAudioSessionActivity(false).catch(() => {});
   }
 
   private notify(event: PlaybackBufferEvent): void {
@@ -134,7 +163,10 @@ export class AudioPlayer {
   private prepare(): AudioBufferQueueSourceNode | null {
     if (this.destroyed) return null;
     if (this.node) return this.node;
-    const context = new AudioContext({ sampleRate: OUTPUT_SAMPLE_RATE_HZ });
+    const context = new AudioContext({
+      sampleRate: OUTPUT_SAMPLE_RATE_HZ,
+      androidOutputProfile: this.inCall ? "voiceCommunication" : "media",
+    });
     const node = context.createBufferQueueSource();
     node.onbufferended = ({ bufferId }) => this.onBufferEnded(bufferId);
     node.connect(context.destination);
@@ -277,5 +309,6 @@ export class AudioPlayer {
       /* Already stopped. */
     }
     void context?.close().catch(() => {});
+    this.leaveCall();
   }
 }

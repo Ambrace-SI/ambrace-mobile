@@ -29,6 +29,11 @@ export const audioApi = {
   registerResult: OK as Result,
   startResult: OK as Result | Error,
   enqueueFails: false,
+  /** Android 11 and older refuse call mode. */
+  callModeRefused: false,
+  systemOptions: null as unknown,
+  /** Each time call mode was switched on (true) or off (false). */
+  sessionActivity: [] as boolean[],
   recorders: [] as AudioRecorder[],
   contexts: [] as AudioContext[],
 };
@@ -39,6 +44,9 @@ export function resetAudioApi(): void {
   audioApi.registerResult = OK;
   audioApi.startResult = OK;
   audioApi.enqueueFails = false;
+  audioApi.callModeRefused = false;
+  audioApi.systemOptions = null;
+  audioApi.sessionActivity = [];
   audioApi.recorders = [];
   audioApi.contexts = [];
 }
@@ -47,6 +55,13 @@ export const AudioManager = {
   requestRecordingPermissions: async () => {
     if (audioApi.permission instanceof Error) throw audioApi.permission;
     return audioApi.permission;
+  },
+  setSystemOptions: (options: unknown) => {
+    audioApi.systemOptions = options;
+  },
+  setAudioSessionActivity: async (enabled: boolean) => {
+    if (enabled && audioApi.callModeRefused) throw new Error("refused");
+    audioApi.sessionActivity.push(enabled);
   },
 };
 
@@ -181,7 +196,12 @@ export class AudioContext {
   nodes: FakeQueueNode[] = [];
   closed = false;
 
-  constructor(options: { sampleRate: number }) {
+  constructor(
+    public readonly options: {
+      sampleRate: number;
+      androidOutputProfile?: string;
+    },
+  ) {
     this.sampleRate = options.sampleRate;
     audioApi.contexts.push(this);
   }
