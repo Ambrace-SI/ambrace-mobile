@@ -6,6 +6,12 @@ export type VivaRow = {
   title: string;
   /** The small line under the title: when, and whether it was cut short. */
   detail: string;
+  /** When it was taken, as the list shows it: "21 Nov". */
+  date: string;
+  /** "Ended early" or "In progress"; nothing for a finished viva. */
+  tag: string | null;
+  /** The moment it started, for putting it under the right month. */
+  startedAt: string;
   /** Taken in the last seven days: the list sets these apart from older ones. */
   recent: boolean;
   /** Only a finished viva has a report to open. */
@@ -57,12 +63,15 @@ export function describeViva(
   now = new Date(),
 ): VivaRow {
   const started = new Date(viva.started_at).getTime();
+  const date = formatVivaDate(viva.started_at, now);
+  const tag = outcome(viva);
   return {
     id: viva.viva_session_id,
     title: viva.title.trim() || viva.topic.trim() || "Untitled viva",
-    detail: [formatVivaDate(viva.started_at, now), outcome(viva)]
-      .filter(Boolean)
-      .join(" · "),
+    detail: [date, tag].filter(Boolean).join(" · "),
+    date,
+    tag,
+    startedAt: viva.started_at,
     recent: now.getTime() - started < WEEK_MS,
     hasReport: viva.status === "completed",
     whyNoReport: WHY_NO_REPORT[viva.status] ?? null,
