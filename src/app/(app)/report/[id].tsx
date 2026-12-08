@@ -123,14 +123,17 @@ export default function ReportScreen() {
         <Frame>
           <View style={styles.preparing} accessibilityLiveRegion="polite">
             <View style={styles.preparingLabel}>
-              <MarkLoader label="Preparing your feedback" size={28} />
+              <MarkLoader label="Rewinding your viva" size={28} />
               <Text variant="label" tone="muted">
-                Preparing your feedback
+                Rewinding your viva
               </Text>
             </View>
-            <Text variant="title">Reading back through your viva</Text>
+            <Text variant="title">
+              Finding what clicked and what&apos;s next
+            </Text>
             <Text tone="muted">
-              This usually takes 10 to 20 seconds. You can stay on this page.
+              A few seconds, tops. Head out if you want, your report will be in
+              Your vivas.
             </Text>
           </View>
           <Skeleton style={{ height: 120 }} />

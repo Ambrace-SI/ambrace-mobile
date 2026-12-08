@@ -1,11 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import * as api from "@/lib/api/axios";
-import {
-  MAX_ATTEMPTS,
-  useVivaFeedback,
-  useVivaResult,
-} from "@/lib/hooks/use-viva-result";
+import { useVivaFeedback, useVivaResult } from "@/lib/hooks/use-viva-result";
 import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 import type { FeedbackResponse, VivaFeedback, VivaSession } from "@/types/viva";
 
@@ -146,7 +142,7 @@ describe("the report's feedback", () => {
     expect(requestFeedback).toHaveBeenCalledTimes(1);
   });
 
-  test("when every attempt fails it is reported once, and the student can try again", async () => {
+  test("a failed attempt is reported at once, and the student can try again", async () => {
     getVivaSession.mockResolvedValue(session({}));
     requestFeedback.mockRejectedValue(refusal(503));
     const onFailed = jest.fn();
@@ -161,7 +157,9 @@ describe("the report's feedback", () => {
 
     expect(result.current.preparation).toBe("failed");
     expect(onFailed).toHaveBeenCalledTimes(1);
-    expect(onFailed).toHaveBeenCalledWith(MAX_ATTEMPTS);
+    expect(onFailed).toHaveBeenCalledWith(1);
+    // The server already retried its model call: no second ask behind the spinner.
+    expect(requestFeedback).toHaveBeenCalledTimes(1);
 
     let answer: (response: FeedbackResponse) => void = () => undefined;
     requestFeedback.mockReturnValue(
@@ -176,7 +174,7 @@ describe("the report's feedback", () => {
 
     expect(result.current.data?.feedback).toBe(FEEDBACK);
     expect(result.current.preparation).toBe("idle");
-    expect(requestFeedback).toHaveBeenCalledTimes(MAX_ATTEMPTS + 1);
+    expect(requestFeedback).toHaveBeenCalledTimes(2);
   });
 
   test("leaving the report stops the asking", async () => {
