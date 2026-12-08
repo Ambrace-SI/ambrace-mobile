@@ -107,8 +107,9 @@ const styles = StyleSheet.create({
   islands: { flexDirection: "row", gap: 10 },
   island: {
     flex: 1,
-    height: 84,
+    minHeight: 84,
     padding: 10,
+    gap: spacing.xs,
     alignItems: "stretch",
     justifyContent: "space-between",
   },

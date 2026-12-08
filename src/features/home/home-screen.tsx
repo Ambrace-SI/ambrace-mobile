@@ -186,11 +186,18 @@ function Home({
           <View style={styles.words}>
             <Text
               numberOfLines={2}
+              maxFontSizeMultiplier={MAX_TEXT_SCALE}
               style={[styles.title, !view.ready && styles.titleQuiet]}
             >
               {view.title}
             </Text>
-            <Text tone="muted" center numberOfLines={2} style={styles.detail}>
+            <Text
+              tone="muted"
+              center
+              numberOfLines={2}
+              maxFontSizeMultiplier={MAX_TEXT_SCALE}
+              style={styles.detail}
+            >
               {view.detail}
             </Text>
           </View>
