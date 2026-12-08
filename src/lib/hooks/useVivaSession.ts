@@ -634,7 +634,7 @@ export function useVivaSession() {
       },
       giveUp: () => {
         setError(
-          "Your examiner could not prepare the report. Please start a new viva.",
+          "Ambrace could not prepare the report. Please start a new viva.",
         );
         void abandonSession(true).catch(() => {});
       },

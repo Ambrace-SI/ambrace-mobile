@@ -195,7 +195,7 @@ export default function OnboardingScreen() {
     name: [
       "What should we call you?",
       student
-        ? "Your examiner will greet you by this name."
+        ? "Ambrace will greet you by this name."
         : "Your students will see this name on the vivas you set. For example, Mrs Sharma.",
     ],
     phone: [
@@ -204,7 +204,7 @@ export default function OnboardingScreen() {
     ],
     class: [
       "Which class are you in?",
-      "Your examiner asks from your class's syllabus.",
+      "Ambrace asks from your class's syllabus.",
     ],
     board: [
       "Which board do you follow?",

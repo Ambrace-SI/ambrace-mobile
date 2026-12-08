@@ -9,6 +9,7 @@ import type { IconName } from "@/components/ui/icon-paths";
 import { Keycap } from "@/components/ui/keycap";
 import { OptionKey } from "@/components/ui/option-key";
 import { Sheet } from "@/components/ui/sheet";
+import { StartKey } from "@/components/ui/start-key";
 import { Text } from "@/components/ui/text";
 import { ENTIRE_CHAPTER, validCustomTopic } from "@/lib/curriculum/selection";
 import { subjectIcon } from "@/lib/curriculum/subject-icon";
@@ -42,20 +43,23 @@ const count = (n: number, one: string) =>
 
 /**
  * Choosing what a viva is about, in one sheet with three steps. A subject
- * leads to its chapters; a chapter closes the sheet, because the topic is
- * optional and starts as the entire chapter.
+ * leads to its chapters, a chapter to its topics (the entire chapter unless
+ * narrowed), and the topic step ends with the key that starts the viva.
  */
 export function PickerSheet({
   setup,
   step,
   onStep,
   onClose,
+  onStart,
 }: {
   setup: VivaSetup;
   /** The step shown; null keeps the sheet closed. */
   step: Step | null;
   onStep: (step: Step) => void;
   onClose: () => void;
+  /** Start the viva with what is chosen. */
+  onStart: () => void;
 }) {
   const { colors } = useTheme();
   const [query, setQuery] = useState("");
@@ -104,7 +108,7 @@ export function PickerSheet({
         selected: item.id === chapter?.id,
         onPress: () => {
           setup.select({ type: "chapter", value: item.id });
-          close();
+          go("topic");
         },
       }));
   } else if (chapter && chosen) {
@@ -118,10 +122,7 @@ export function PickerSheet({
         icon: "library_books",
         selected:
           chosen.topicIds.length === 0 && chosen.customTopics.length === 0,
-        onPress: () => {
-          pick(ENTIRE_CHAPTER);
-          close();
-        },
+        onPress: () => pick(ENTIRE_CHAPTER),
       },
       ...chapter.topics.map((topic) => ({
         id: topic.id,
@@ -252,7 +253,16 @@ export function PickerSheet({
           />
         )}
       />
-      {shown === "topic" ? <Button label="Done" onPress={close} /> : null}
+      {shown === "topic" ? (
+        <StartKey
+          accessibilityLabel="Start viva"
+          disabled={!chosen}
+          onPress={() => {
+            setQuery("");
+            onStart();
+          }}
+        />
+      ) : null}
     </Sheet>
   );
 }

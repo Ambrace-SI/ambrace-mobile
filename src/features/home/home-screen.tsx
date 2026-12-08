@@ -84,9 +84,15 @@ function Home({
     setStep(reachable ? wanted : "subject");
   };
 
+  // Start with nothing ready opens the picker where the choice is missing,
+  // so the key never just sits there unanswered.
   const start = () => {
     const { launch } = home;
-    if (!launch) return;
+    if (!launch) {
+      openStep(setup.subject ? "chapter" : "subject");
+      return;
+    }
+    setStep(null);
     useVivaLaunch.getState().setLastError(null);
     useVivaLaunch.getState().setLaunch(launch);
     router.push(VIVA_PATH);
@@ -128,7 +134,7 @@ function Home({
             ) : null}
           </View>
           <Keycap
-            accessibilityLabel={`Examiner language: ${CURRENT_LANGUAGE.label}`}
+            accessibilityLabel={`Ambrace speaks: ${CURRENT_LANGUAGE.label}`}
             onPress={() => setLanguageOpen(true)}
             style={styles.language}
           >
@@ -189,15 +195,17 @@ function Home({
             >
               {view.title}
             </Text>
-            <Text
-              tone="muted"
-              center
-              numberOfLines={2}
-              maxFontSizeMultiplier={MAX_TEXT_SCALE}
-              style={styles.detail}
-            >
-              {view.detail}
-            </Text>
+            {view.detail ? (
+              <Text
+                tone="muted"
+                center
+                numberOfLines={2}
+                maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                style={styles.detail}
+              >
+                {view.detail}
+              </Text>
+            ) : null}
           </View>
           {teacher ? (
             <Keycap
@@ -255,6 +263,7 @@ function Home({
         step={step}
         onStep={setStep}
         onClose={() => setStep(null)}
+        onStart={start}
       />
       <LanguageMenu
         visible={languageOpen}

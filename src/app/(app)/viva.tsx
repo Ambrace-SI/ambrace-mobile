@@ -321,7 +321,7 @@ export default function VivaScreen() {
           <Text variant="title" center accessibilityRole="header">
             {blocked
               ? "The microphone is turned off"
-              : "Your examiner needs to hear you"}
+              : "Ambrace needs to hear you"}
           </Text>
           <Text tone="muted" center style={styles.note}>
             {blocked
@@ -384,7 +384,7 @@ export default function VivaScreen() {
               Well done.
             </Text>
             <Text variant="small" tone="muted" center>
-              Your examiner is wrapping up. Your report opens next.
+              Ambrace is wrapping up. Your report opens next.
             </Text>
           </View>
         ) : (
@@ -482,7 +482,7 @@ export default function VivaScreen() {
             done={session.microphoneState === MicrophoneState.ACTIVE}
             label="Turning on your microphone"
           />
-          <ReadyCheck done={false} label="Bringing in your examiner" />
+          <ReadyCheck done={false} label="Ambrace is getting ready" />
         </View>
       ) : (
         <View style={styles.captions}>
@@ -494,7 +494,7 @@ export default function VivaScreen() {
         visible={confirmEnd && canSpeak}
         onClose={() => setConfirmEnd(false)}
         title="Finish this viva?"
-        description="Your examiner will wrap up, and your report will cover what you have talked through so far."
+        description="Ambrace will wrap up, and your report will cover what you have talked through so far."
         confirmLabel="Finish and get my report"
         cancelLabel="Keep going"
         onConfirm={() => {
@@ -530,7 +530,7 @@ function ReadyCheck({ done, label }: { done: boolean; label: string }) {
 /**
  * Time left as a thin line that shortens: a large countdown turns a
  * conversation into a race. The number appears, with words, only for the last
- * two minutes, so colour is never the only signal. At zero the examiner is
+ * two minutes, so colour is never the only signal. At zero Ambrace is
  * asked to wrap up.
  */
 function SessionClock({ onTimeLimit }: { onTimeLimit: () => void }) {

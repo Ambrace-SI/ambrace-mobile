@@ -95,14 +95,31 @@ describe("StartKey", () => {
     const onPress = jest.fn();
     await show(
       <StartKey
-        accessibilityLabel="Start, pick a chapter first"
+        accessibilityLabel="Start, opens the chapters first"
         disabled
         onPress={onPress}
       />,
     );
-    const key = screen.getByLabelText("Start, pick a chapter first");
+    const key = screen.getByLabelText("Start, opens the chapters first");
     fireEvent.press(key);
     expect(onPress).not.toHaveBeenCalled();
+    expect(StyleSheet.flatten(key.props.style).boxShadow).toBe(
+      surfaceStyle("keyOff", "light", "full").boxShadow,
+    );
+  });
+
+  it("can look switched off and still answer a press", async () => {
+    const onPress = jest.fn();
+    await show(
+      <StartKey
+        accessibilityLabel="Start, opens the subjects first"
+        asleep
+        onPress={onPress}
+      />,
+    );
+    const key = screen.getByLabelText("Start, opens the subjects first");
+    fireEvent.press(key);
+    expect(onPress).toHaveBeenCalledTimes(1);
     expect(StyleSheet.flatten(key.props.style).boxShadow).toBe(
       surfaceStyle("keyOff", "light", "full").boxShadow,
     );

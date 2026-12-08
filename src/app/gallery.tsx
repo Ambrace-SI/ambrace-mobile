@@ -189,7 +189,7 @@ export default function Gallery() {
           <View style={styles.spread}>
             <IconKey icon="menu" accessibilityLabel="Open menu" />
             <Keycap
-              accessibilityLabel="Examiner language: English"
+              accessibilityLabel="Ambrace speaks: English"
               style={styles.language}
             >
               <Icon name="translate" size={20} />

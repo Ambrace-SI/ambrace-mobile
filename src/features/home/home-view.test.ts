@@ -20,23 +20,24 @@ describe("homeView", () => {
   it("asks for a subject first and locks the rest", () => {
     const view = homeView({ subject: null, chapter: null, topics: [] });
     expect(view.ready).toBe(false);
-    expect(view.title).toBe("What do you want to talk through?");
+    expect(view.title).toBe("Choose a subject and chapter");
+    expect(view.detail).toBe("");
     expect(states(view)).toEqual(["next", "locked", "locked"]);
     expect(view.keys.map((key) => key.value)).toEqual([
       "Choose",
       "After subject",
       "After chapter",
     ]);
-    expect(view.startLabel).toBe("Start, pick a subject first");
+    expect(view.startLabel).toBe("Start, opens the subjects first");
   });
 
   it("points at the chapter once a subject is set", () => {
     const view = homeView({ subject: science, chapter: null, topics: [] });
     expect(view.ready).toBe(false);
-    expect(view.title).toBe("Now pick a chapter");
-    expect(view.detail).toContain("Science is set");
+    expect(view.title).toBe("Now choose a chapter");
+    expect(view.detail).toBe("Science");
     expect(states(view)).toEqual(["chosen", "next", "locked"]);
-    expect(view.startLabel).toBe("Start, pick a chapter first");
+    expect(view.startLabel).toBe("Start, opens the chapters first");
   });
 
   it("is ready with a chapter, and the topic starts as the entire chapter", () => {
