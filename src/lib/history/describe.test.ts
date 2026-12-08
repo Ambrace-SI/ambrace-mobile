@@ -42,7 +42,6 @@ describe("one row of the list", () => {
       detail: "21 Nov",
       date: "21 Nov",
       tag: null,
-      startedAt: "2026-11-21T10:00:00Z",
       recent: true,
       hasReport: true,
       whyNoReport: null,

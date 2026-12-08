@@ -3,6 +3,7 @@ import { type ComponentRef, createRef, type ReactNode } from "react";
 import { BackHandler, Text, type View } from "react-native";
 
 import * as groupsApi from "@/lib/groups/api";
+import * as historyApi from "@/lib/api/history";
 import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 import { ThemeProvider } from "@/theme/theme";
 import type { StudentAssignment } from "@/types/assignments";
@@ -39,6 +40,15 @@ jest.mock("@/lib/groups/api", () => ({
   listJoinedGroups: jest.fn(),
   listAssigned: jest.fn(),
 }));
+jest.mock("@/lib/api/history", () => ({
+  getHistory: jest.fn(),
+  renameViva: jest.fn(),
+  deleteViva: jest.fn(),
+}));
+jest.mock("expo-haptics", () => ({
+  impactAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: { Light: "light" },
+}));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -71,6 +81,20 @@ async function show({ open = true, pending = [] as StudentAssignment[] } = {}) {
     },
   ]);
   api.listAssigned.mockResolvedValue(pending);
+  jest.mocked(historyApi).getHistory.mockResolvedValue({
+    sessions: [
+      {
+        viva_session_id: "v1",
+        title: "Light and shadows",
+        topic: "Light",
+        class_level: "8",
+        started_at: new Date().toISOString(),
+        session_type: "viva",
+        status: "completed",
+      },
+    ],
+    next_cursor: null,
+  });
   const onClose = jest.fn();
   const onTeacherViva = jest.fn();
   const { wrapper: Queries } = createQueryWrapper();
@@ -109,17 +133,15 @@ describe("AppDrawer", () => {
   it("closes first, then opens the screen a row leads to", async () => {
     const { onClose } = await show();
     await fireEvent.press(
-      screen.getByRole("button", {
-        name: "Your vivas, Past vivas and their reports",
-      }),
-    );
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("/vivas");
-
-    await fireEvent.press(
       screen.getByRole("button", { name: "Join with a code" }),
     );
-    expect(mockPush).toHaveBeenLastCalledWith("/join");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith("/join");
+
+    // A past viva is listed in the menu itself and opens its report.
+    await fireEvent.press(await screen.findByText("Light and shadows"));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(mockPush).toHaveBeenLastCalledWith("/report/v1");
   });
 
   it("hands a teacher's viva to Home and closes", async () => {

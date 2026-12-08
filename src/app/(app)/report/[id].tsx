@@ -32,7 +32,6 @@ const DATE = new Intl.DateTimeFormat("en-IN", {
 
 /** Back returns to the screen that opened the report; this is its name. */
 const CAME_FROM: Record<string, string> = {
-  vivas: "Your vivas",
   group: "your group",
 };
 

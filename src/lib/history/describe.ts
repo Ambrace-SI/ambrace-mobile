@@ -10,8 +10,6 @@ export type VivaRow = {
   date: string;
   /** "Ended early" or "In progress"; nothing for a finished viva. */
   tag: string | null;
-  /** The moment it started, for putting it under the right month. */
-  startedAt: string;
   /** Taken in the last seven days: the list sets these apart from older ones. */
   recent: boolean;
   /** Only a finished viva has a report to open. */
@@ -71,7 +69,6 @@ export function describeViva(
     detail: [date, tag].filter(Boolean).join(" · "),
     date,
     tag,
-    startedAt: viva.started_at,
     recent: now.getTime() - started < WEEK_MS,
     hasReport: viva.status === "completed",
     whyNoReport: WHY_NO_REPORT[viva.status] ?? null,

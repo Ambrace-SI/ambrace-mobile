@@ -27,14 +27,16 @@ import type { IconName } from "@/components/ui/icon-paths";
 import { OptionKey } from "@/components/ui/option-key";
 import { Surface } from "@/components/ui/surface";
 import { Text } from "@/components/ui/text";
+import { VivasSection } from "@/features/history/vivas-section";
 import {
-  HISTORY_PATH,
   JOIN_PATH,
   PROFILE_PATH,
+  reportPath,
   studentGroupPath,
 } from "@/lib/auth/routes";
 import { useAssigned, useJoinedGroups } from "@/lib/groups/use-groups";
 import { describeGroup } from "@/lib/groups/wording";
+import { useHistory } from "@/lib/hooks/use-history";
 import { useTheme } from "@/theme/theme";
 import { fonts, radius, spacing } from "@/theme/tokens";
 import type { StudentAssignment } from "@/types/assignments";
@@ -55,7 +57,7 @@ function focusForScreenReader(target: Focusable) {
 
 /**
  * The menu that slides over Home from the left: what a teacher set, the
- * student's groups, their past vivas and their profile.
+ * student's groups, the list of their past vivas, and their profile.
  *
  * It opens with the menu key or a swipe to the right from anywhere on Home,
  * and closes with a swipe back, a tap outside, or the phone's Back.
@@ -151,6 +153,7 @@ function DrawerContent({
   const insets = useSafeAreaInsets();
   const groups = useJoinedGroups();
   const assigned = useAssigned();
+  const history = useHistory();
   const [pulled, setPulled] = useState(false);
 
   // The menu closes first, so Back from the next screen lands on a clean Home.
@@ -199,9 +202,11 @@ function DrawerContent({
             tintColor={colors.foreground}
             onRefresh={() => {
               setPulled(true);
-              void Promise.all([groups.refetch(), assigned.refetch()]).finally(
-                () => setPulled(false),
-              );
+              void Promise.all([
+                groups.refetch(),
+                assigned.refetch(),
+                history.refetch(),
+              ]).finally(() => setPulled(false));
             }}
           />
         }
@@ -279,21 +284,7 @@ function DrawerContent({
           />
         </Section>
 
-        <Section title="Your vivas">
-          <OptionKey
-            title="Your vivas"
-            subtitle="Past vivas and their reports"
-            leading={<Well icon="history" />}
-            trailing={
-              <Icon
-                name="chevron_right"
-                size={20}
-                color={colors.mutedForeground}
-              />
-            }
-            onPress={() => go(HISTORY_PATH)}
-          />
-        </Section>
+        <VivasSection onOpenReport={(id) => go(reportPath(id))} />
       </ScrollView>
 
       <View style={[styles.foot, { borderTopColor: colors.hairline }]}>
