@@ -297,7 +297,7 @@ up by no more than 4 MB.
 ## 9. Phases
 
 One ticket under the mobile epic and one branch from `origin/master` per phase
-(`Ambrace-{ticket}-{description}`). Nothing is committed before review. Each
+(`Ambrace-{ticket}-{description}`). From phase 3 on, every phase is one commit on a single branch, `Ambrace-94-ui-v2`. Nothing is committed before review. Each
 phase ends with format, lint, typecheck, tests, and light and dark screenshots.
 
 | Phase                 | Size | Scope                                                                                                                                                                                                                                                                                                                                    | Done when                                                                                                                                                                       |
