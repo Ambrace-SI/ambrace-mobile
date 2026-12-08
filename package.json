@@ -93,7 +93,8 @@
     },
     "setupFiles": [
       "<rootDir>/src/test-helpers/jest-setup.ts"
-    ]
+    ],
+    "resolver": "react-native-reanimated/jest/resolver"
   },
   "overrides": {
     "react-dom": "19.3.0"

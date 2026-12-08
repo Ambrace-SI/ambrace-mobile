@@ -15,9 +15,10 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { LaunchScreen } from "@/components/brand/launch-screen";
 import { ToastHost } from "@/components/ui/feedback";
 import { setTokenGetter, setUnauthorizedHandler } from "@/lib/api/axios";
 import { isWorthRetrying } from "@/lib/api/errors";
@@ -25,10 +26,11 @@ import { getAccessToken } from "@/lib/auth/client";
 import { useAuthStore, watchAuthSession } from "@/lib/auth/session";
 import { readAppVariant } from "@/lib/config/env";
 import { ME_KEY } from "@/lib/hooks/use-me";
+import { isLaunchReady, useLaunch } from "@/lib/launch/launch";
 import { ThemeProvider, useTheme } from "@/theme/theme";
 
-// The splash stays until fonts are loaded and the stored session is read,
-// so the first thing a student sees is the right screen, not a flash of another.
+// The native splash stays until the launch screen (same colour, same mark)
+// is drawn over it, so opening the app is one unbroken picture.
 void SplashScreen.preventAutoHideAsync();
 
 const SHOW_GALLERY = readAppVariant() === "dev";
@@ -76,19 +78,25 @@ export default function RootLayout() {
   }, [status, queryClient]);
 
   // A font that fails to load falls back to the system font; the app still opens.
-  const ready = (fontsLoaded || fontError !== null) && status !== "checking";
-  useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
-
-  if (!ready) return null;
+  const fontsSettled = fontsLoaded || fontError !== null;
+  // Screens need fonts and the session. The launch screen needs neither, so
+  // it is drawn at once and the screens mount underneath it when they can.
+  const screensReady = fontsSettled && status !== "checking";
+  const profileSettled = useLaunch((state) => state.profileSettled);
+  const launchReady = isLaunchReady({
+    fontsSettled,
+    session: status,
+    profileSettled,
+  });
+  const hideSplash = useCallback(() => void SplashScreen.hideAsync(), []);
 
   return (
     <SafeAreaProvider>
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
-          <RootStack signedIn={status === "signedIn"} />
+          {screensReady ? <RootStack signedIn={status === "signedIn"} /> : null}
           <ToastHost />
+          <LaunchScreen ready={launchReady} onShown={hideSplash} />
         </QueryClientProvider>
       </ThemeProvider>
     </SafeAreaProvider>
@@ -97,9 +105,11 @@ export default function RootLayout() {
 
 function RootStack({ signedIn }: { signedIn: boolean }) {
   const { colors, scheme } = useTheme();
+  // The launch screen is Ink in either theme, so the clock and battery stay light on it.
+  const launching = !useLaunch((state) => state.done);
   return (
     <>
-      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+      <StatusBar style={launching || scheme === "dark" ? "light" : "dark"} />
       <Stack
         screenOptions={{
           headerShown: false,

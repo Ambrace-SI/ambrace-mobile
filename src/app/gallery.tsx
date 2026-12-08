@@ -1,9 +1,11 @@
 import { useRouter } from "expo-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AnimatedMark } from "@/components/brand/animated-mark";
 import { Mark } from "@/components/brand/mark";
+import { MarkLoader } from "@/components/brand/mark-loader";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { IconKey } from "@/components/ui/icon-key";
 import { ICON_PATHS } from "@/components/ui/icon-paths";
@@ -31,6 +33,8 @@ export default function Gallery() {
   const { colors, scheme, setPreference } = useTheme();
   const tier = useTier();
   const force = useTierStore((state) => state.force);
+  // A new key remounts the mark, which plays its greeting again.
+  const [greeting, setGreeting] = useState(0);
 
   return (
     <SafeAreaView style={[styles.flex, { backgroundColor: colors.ground }]}>
@@ -77,6 +81,18 @@ export default function Gallery() {
             <Dial awake />
             <Dial awake={false} />
           </View>
+        </Section>
+
+        <Section title="Mark in motion">
+          <View style={styles.motion}>
+            <AnimatedMark key={greeting} size={120} greet breathing />
+            <MarkLoader label="Example loader" />
+          </View>
+          <Toggle
+            label="Play the greeting again"
+            on={false}
+            onPress={() => setGreeting((count) => count + 1)}
+          />
         </Section>
 
         <Section title="Top bar keys">
@@ -312,6 +328,11 @@ const styles = StyleSheet.create({
     height: 50,
     paddingLeft: 14,
     paddingRight: 12,
+  },
+  motion: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-evenly",
   },
   dials: { alignItems: "center", gap: spacing.lg, paddingVertical: spacing.md },
   dial: { width: DIAL, height: DIAL, padding: RING },
