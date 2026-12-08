@@ -41,6 +41,17 @@ export type ThemeColors = {
   barSolid: string;
   /** Behind the current tab's icon. */
   pill: string;
+  /** The page every UI v2 screen sits on; raised and sunken surfaces are cut from it. */
+  ground: string;
+  /** The quiet inner ring of the mark. */
+  orbit: string;
+  /** The mark before a chapter is chosen: arcs, then the point. */
+  markIdle: string;
+  markIdleDot: string;
+  /** A dashed outline for an optional action, such as "Join with a code". */
+  dashed: string;
+  /** The line between rows inside a tray: faint, but there in both themes. */
+  hairline: string;
 };
 
 export const lightColors: ThemeColors = {
@@ -66,6 +77,12 @@ export const lightColors: ThemeColors = {
   bar: "rgba(253, 252, 250, 0.72)",
   barSolid: "rgba(253, 252, 250, 0.96)",
   pill: "rgba(11, 11, 16, 0.1)",
+  ground: palette.mist,
+  orbit: palette.orbitLight,
+  markIdle: "#8e8ca0",
+  markIdleDot: "#a5a3b3",
+  dashed: "#8e8ca0",
+  hairline: "rgba(11, 11, 16, 0.08)",
 };
 
 export const darkColors: ThemeColors = {
@@ -91,17 +108,38 @@ export const darkColors: ThemeColors = {
   bar: "rgba(28, 27, 37, 0.72)",
   barSolid: "rgba(28, 27, 37, 0.96)",
   pill: "rgba(236, 235, 242, 0.14)",
+  ground: palette.graphite,
+  orbit: "#3a3946",
+  markIdle: "#6a687c",
+  markIdleDot: "#5a586b",
+  dashed: "#6a687c",
+  hairline: "rgba(236, 235, 242, 0.09)",
 };
 
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 40 } as const;
 
-export const radius = { sm: 8, md: 12, lg: 20, xl: 28, pill: 999 } as const;
+export const radius = {
+  sm: 8,
+  md: 12,
+  /** Top-bar keys and small keycaps. */
+  key: 16,
+  /** Dock islands, rows that stand alone, trays. */
+  island: 18,
+  lg: 20,
+  xl: 28,
+  pill: 999,
+} as const;
+
+export type Radius = keyof typeof radius;
 
 /** Smallest comfortable touch target, in points. */
 export const MIN_TOUCH_TARGET = 48;
 
 export const fonts = {
   heading: "Sora_600SemiBold",
+  /** Greetings and screen titles in UI v2: light, so size carries the weight. */
+  headingLight: "Sora_300Light",
+  headingRegular: "Sora_400Regular",
   body: "Inter_400Regular",
   bodyMedium: "Inter_500Medium",
   bodySemiBold: "Inter_600SemiBold",

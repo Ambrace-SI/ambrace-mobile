@@ -5,7 +5,11 @@ import {
   Inter_500Medium,
   Inter_600SemiBold,
 } from "@expo-google-fonts/inter";
-import { Sora_600SemiBold } from "@expo-google-fonts/sora";
+import {
+  Sora_300Light,
+  Sora_400Regular,
+  Sora_600SemiBold,
+} from "@expo-google-fonts/sora";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
@@ -19,12 +23,15 @@ import { setTokenGetter, setUnauthorizedHandler } from "@/lib/api/axios";
 import { isWorthRetrying } from "@/lib/api/errors";
 import { getAccessToken } from "@/lib/auth/client";
 import { useAuthStore, watchAuthSession } from "@/lib/auth/session";
+import { readAppVariant } from "@/lib/config/env";
 import { ME_KEY } from "@/lib/hooks/use-me";
 import { ThemeProvider, useTheme } from "@/theme/theme";
 
 // The splash stays until fonts are loaded and the stored session is read,
 // so the first thing a student sees is the right screen, not a flash of another.
 void SplashScreen.preventAutoHideAsync();
+
+const SHOW_GALLERY = readAppVariant() === "dev";
 
 function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -45,6 +52,8 @@ export default function RootLayout() {
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
+    Sora_300Light,
+    Sora_400Regular,
     Sora_600SemiBold,
   });
   const status = useAuthStore((state) => state.status);
@@ -102,6 +111,10 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+        {/* The UI v2 gallery: in the test app only, never in the store app. */}
+        <Stack.Protected guard={SHOW_GALLERY}>
+          <Stack.Screen name="gallery" />
         </Stack.Protected>
       </Stack>
     </>
