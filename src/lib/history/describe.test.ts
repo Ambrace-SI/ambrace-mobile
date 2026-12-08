@@ -40,6 +40,8 @@ describe("one row of the list", () => {
       id: "session-1",
       title: "Electricity",
       detail: "21 Nov",
+      date: "21 Nov",
+      tag: null,
       recent: true,
       hasReport: true,
       whyNoReport: null,

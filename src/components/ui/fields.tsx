@@ -1,4 +1,3 @@
-import { Feather } from "@expo/vector-icons";
 import { type ComponentRef, forwardRef, type ReactNode, useState } from "react";
 import {
   Pressable,
@@ -11,6 +10,7 @@ import {
 import { useTheme } from "@/theme/theme";
 import { fonts, MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 
+import { useSurfaceStyle } from "./surface";
 import { Text } from "./text";
 
 /** What a ref to one of these fields points at. */
@@ -35,7 +35,14 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(
     ref,
   ) {
     const { colors } = useTheme();
+    const well = useSurfaceStyle("sunkenSmall");
     const [focused, setFocused] = useState(false);
+    // The well has no outline of its own; one appears for focus or an error.
+    const outline = error
+      ? colors.destructive
+      : focused
+        ? colors.foreground
+        : null;
 
     return (
       <View style={styles.field}>
@@ -52,14 +59,8 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(
         <View
           style={[
             styles.inputWrap,
-            {
-              backgroundColor: colors.card,
-              borderColor: error
-                ? colors.destructive
-                : focused
-                  ? colors.foreground
-                  : colors.border,
-            },
+            well,
+            outline && { borderColor: outline, borderTopColor: outline },
             rest.multiline && styles.multilineWrap,
           ]}
         >
@@ -102,7 +103,6 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(
 
 export const PasswordField = forwardRef<TextFieldRef, TextFieldProps>(
   function PasswordField(props, ref) {
-    const { colors } = useTheme();
     const [visible, setVisible] = useState(false);
     return (
       <TextField
@@ -119,11 +119,9 @@ export const PasswordField = forwardRef<TextFieldRef, TextFieldProps>(
             onPress={() => setVisible((shown) => !shown)}
             style={styles.trailingButton}
           >
-            <Feather
-              name={visible ? "eye-off" : "eye"}
-              size={20}
-              color={colors.mutedForeground}
-            />
+            <Text variant="label" tone="muted">
+              {visible ? "Hide" : "Show"}
+            </Text>
           </Pressable>
         }
       />
@@ -164,7 +162,9 @@ const styles = StyleSheet.create({
   inputWrap: {
     minHeight: 52,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderColor: "transparent",
+    borderRadius: radius.key,
+    borderCurve: "continuous",
     flexDirection: "row",
     alignItems: "center",
   },
@@ -182,8 +182,9 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   trailingButton: {
-    width: MIN_TOUCH_TARGET,
+    minWidth: MIN_TOUCH_TARGET + 12,
     height: MIN_TOUCH_TARGET,
+    paddingHorizontal: spacing.sm,
     alignItems: "center",
     justifyContent: "center",
   },

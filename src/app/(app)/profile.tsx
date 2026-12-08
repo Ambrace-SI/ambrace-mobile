@@ -1,8 +1,6 @@
-import { Feather } from "@expo/vector-icons";
 import * as Application from "expo-application";
 import { type ReactNode, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { PhoneField } from "@/components/forms/phone-field";
@@ -10,9 +8,13 @@ import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/chips";
 import { Notice, toast } from "@/components/ui/feedback";
 import { PasswordField, TextField } from "@/components/ui/fields";
+import { Icon } from "@/components/ui/icon";
+import { Keycap } from "@/components/ui/keycap";
+import { OptionKey } from "@/components/ui/option-key";
+import { Screen, TopBar } from "@/components/ui/screen";
 import { ConfirmSheet, Sheet, SheetActions } from "@/components/ui/sheet";
-import { BackLink } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
+import { Tray } from "@/components/ui/tray";
 import { httpStatus } from "@/lib/api/errors";
 import { changePassword } from "@/lib/auth/account";
 import { authErrorName } from "@/lib/auth/errors";
@@ -35,6 +37,7 @@ import {
 } from "@/lib/onboarding/profile-form";
 import { useTheme, type ThemePreference } from "@/theme/theme";
 import { fonts, MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
+import { firstNameOf } from "@/features/home/home-view";
 import {
   BOARD_LABELS,
   BOARDS,
@@ -95,20 +98,20 @@ export default function ProfileScreen() {
   const profile = me?.profile;
 
   return (
-    <SafeAreaView
-      edges={["top", "bottom"]}
-      style={[styles.flex, { backgroundColor: colors.background }]}
-    >
-      <ScrollView contentContainerStyle={styles.content}>
-        <BackLink label="Home" />
+    <>
+      <Screen ground bar={<TopBar title="Profile" />}>
         <View style={styles.who}>
-          <View style={[styles.avatar, { backgroundColor: colors.muted }]}>
-            <Text variant="title">
-              {(profile?.name.trim().charAt(0) ?? "").toLocaleUpperCase()}
+          <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+            <Text style={[styles.initial, { color: colors.primaryForeground }]}>
+              {firstNameOf(profile?.name ?? "").charAt(0)}
             </Text>
           </View>
           <View style={styles.whoText}>
-            <Text variant="title" accessibilityRole="header" numberOfLines={2}>
+            <Text
+              accessibilityRole="header"
+              numberOfLines={2}
+              style={styles.name}
+            >
               {profile?.name ?? "Your profile"}
             </Text>
             {profile?.class_level != null ? (
@@ -156,44 +159,44 @@ export default function ProfileScreen() {
               label="School address"
               value={profile.school_address}
               onPress={() => setEditing("address")}
-              last
             />
           </Group>
         ) : null}
 
         <View style={styles.group}>
-          <Text variant="heading" accessibilityRole="header">
+          <Text
+            variant="label"
+            tone="muted"
+            accessibilityRole="header"
+            style={styles.inset}
+          >
             Appearance
           </Text>
           <View
             accessibilityRole="radiogroup"
             accessibilityLabel="Theme"
-            style={[styles.themes, { backgroundColor: colors.muted }]}
+            style={styles.themes}
           >
             {THEMES.map((theme) => {
               const selected = preference === theme.value;
               return (
-                <Pressable
-                  // Drawn afresh when chosen: Android loses the rounded
-                  // corners of a fill added to a view already on screen.
-                  key={`${theme.value}-${selected}`}
+                <Keycap
+                  key={theme.value}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected }}
                   accessibilityLabel={`${theme.label}. ${theme.detail}`}
+                  selected={selected}
                   onPress={() => setPreference(theme.value)}
-                  style={[
-                    styles.theme,
-                    selected && { backgroundColor: colors.background },
-                  ]}
+                  style={styles.theme}
                 >
-                  <Text
-                    variant="small"
-                    tone={selected ? "default" : "muted"}
-                    style={selected && styles.themeOn}
-                  >
+                  <Text variant="label" tone={selected ? "default" : "muted"}>
                     {theme.label}
                   </Text>
-                </Pressable>
+                  {selected ? (
+                    <View
+                      style={[styles.point, { backgroundColor: colors.ember }]}
+                    />
+                  ) : null}
+                </Keycap>
               );
             })}
           </View>
@@ -202,28 +205,28 @@ export default function ProfileScreen() {
         <Group title="Account" detail="How you sign in.">
           <Row label="Email" value={account.data?.email ?? "Not available"} />
           {account.data?.method === "google" ? (
-            <Row label="Google" value="Connected" last />
+            <Row label="Google" value="Connected" />
           ) : (
             <Row
               label="Password"
               value="Change password"
               onPress={() => setChangingPassword(true)}
-              last
             />
           )}
         </Group>
 
-        <Button
-          variant="ghost"
-          label="Sign out"
-          tone="danger"
+        <OptionKey
+          title="Sign out"
+          look="flat"
+          leading={<Icon name="logout" size={20} color={colors.destructive} />}
           onPress={() => setConfirmingSignOut(true)}
+          style={styles.signOut}
         />
 
         <Text variant="small" tone="muted" center>
           Ambrace {Application.nativeApplicationVersion ?? ""}
         </Text>
-      </ScrollView>
+      </Screen>
 
       {profile && editing ? (
         <EditSheet
@@ -248,7 +251,7 @@ export default function ProfileScreen() {
           void leaveAmbrace();
         }}
       />
-    </SafeAreaView>
+    </>
   );
 }
 
@@ -261,20 +264,17 @@ function Group({
   detail: string;
   children: ReactNode;
 }) {
-  const { colors } = useTheme();
   return (
     <View style={styles.group}>
-      <View>
-        <Text variant="heading" accessibilityRole="header">
+      <View style={styles.inset}>
+        <Text variant="label" tone="muted" accessibilityRole="header">
           {title}
         </Text>
         <Text variant="small" tone="muted">
           {detail}
         </Text>
       </View>
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        {children}
-      </View>
+      <Tray>{children}</Tray>
     </View>
   );
 }
@@ -283,12 +283,10 @@ function Row({
   label,
   value,
   onPress,
-  last,
 }: {
   label: string;
   value: string | null;
   onPress?: () => void;
-  last?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -299,13 +297,7 @@ function Row({
       disabled={!onPress}
       android_ripple={{ color: colors.pill }}
       onPress={onPress}
-      style={[
-        styles.row,
-        !last && {
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.rule,
-        },
-      ]}
+      style={styles.row}
     >
       <View style={styles.rowText}>
         <Text variant="small" tone="muted">
@@ -316,11 +308,7 @@ function Row({
         </Text>
       </View>
       {onPress ? (
-        <Feather
-          name="chevron-right"
-          size={20}
-          color={colors.mutedForeground}
-        />
+        <Icon name="chevron_right" size={20} color={colors.mutedForeground} />
       ) : null}
     </Pressable>
   );
@@ -522,11 +510,18 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  content: { padding: spacing.lg, gap: spacing.lg },
-  group: { gap: spacing.sm + 4 },
-  card: { borderRadius: radius.lg, overflow: "hidden" },
-  who: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  group: { gap: 10, marginTop: spacing.sm },
+  inset: { paddingHorizontal: spacing.xs },
+  who: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.xs,
+  },
+  name: { fontFamily: fonts.headingRegular, fontSize: 22, lineHeight: 28 },
+  initial: { fontFamily: fonts.heading, fontSize: 24, lineHeight: 30 },
+  point: { width: 8, height: 8, borderRadius: radius.pill },
+  signOut: { minHeight: 52, marginTop: spacing.sm },
   whoText: { flex: 1, gap: 2 },
   avatar: {
     width: 64,
@@ -535,21 +530,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  themes: { flexDirection: "row", padding: 4, borderRadius: radius.pill },
+  themes: { flexDirection: "row", gap: 10 },
   theme: {
     flex: 1,
-    minHeight: MIN_TOUCH_TARGET,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
+    height: MIN_TOUCH_TARGET,
+    flexDirection: "row",
+    gap: spacing.sm,
   },
-  themeOn: { fontFamily: fonts.bodySemiBold },
   row: {
     minHeight: MIN_TOUCH_TARGET + 12,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.md - spacing.xs,
     paddingVertical: spacing.sm + 2,
   },
   rowText: { flex: 1, gap: 2 },

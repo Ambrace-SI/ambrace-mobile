@@ -1,4 +1,3 @@
-import { Feather } from "@expo/vector-icons";
 import {
   type CountryCode,
   getCountries,
@@ -8,6 +7,8 @@ import { useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 
 import { TextField } from "@/components/ui/fields";
+import { Icon } from "@/components/ui/icon";
+import { Keycap } from "@/components/ui/keycap";
 import { Sheet } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import {
@@ -15,7 +16,7 @@ import {
   PHONE_MAX_LENGTH,
 } from "@/lib/onboarding/profile-form";
 import { useTheme } from "@/theme/theme";
-import { MIN_TOUCH_TARGET, spacing } from "@/theme/tokens";
+import { fonts, MIN_TOUCH_TARGET, spacing } from "@/theme/tokens";
 
 type Country = { code: CountryCode; name: string; dial: string };
 
@@ -81,22 +82,14 @@ export function PhoneField({
           <Text variant="small" style={styles.countryLabel}>
             Country
           </Text>
-          <Pressable
-            accessibilityRole="button"
+          <Keycap
             accessibilityLabel={`Country code ${dial}. Change country`}
             onPress={() => setOpen(true)}
-            style={[
-              styles.countryButton,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
+            style={styles.countryButton}
           >
             <Text>{dial}</Text>
-            <Feather
-              name="chevron-down"
-              size={16}
-              color={colors.mutedForeground}
-            />
-          </Pressable>
+            <Icon name="expand_more" size={18} color={colors.mutedForeground} />
+          </Keycap>
         </View>
         <View style={styles.number}>
           <TextField
@@ -165,15 +158,12 @@ export function PhoneField({
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   country: { gap: spacing.xs + 2 },
-  countryLabel: { fontFamily: "Inter_500Medium" },
+  countryLabel: { fontFamily: fonts.bodyMedium },
   countryButton: {
     minHeight: 52,
     minWidth: 84,
     paddingHorizontal: spacing.sm + 4,
-    borderWidth: 1,
-    borderRadius: 12,
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.xs,
   },

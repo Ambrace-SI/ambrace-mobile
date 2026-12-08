@@ -15,6 +15,8 @@ import { useTheme } from "@/theme/theme";
 import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 
 import { Button } from "./button";
+import { Icon } from "./icon";
+import { useSurfaceStyle } from "./surface";
 import { Text } from "./text";
 
 /** An inline message about the screen it sits on. */
@@ -30,14 +32,17 @@ export function Notice({
   onDismiss?: () => void;
 }) {
   const { colors } = useTheme();
+  const well = useSurfaceStyle("sunkenSmall");
   return (
     <View
       accessibilityRole="alert"
       style={[
         styles.notice,
-        {
-          backgroundColor: colors.card,
-          borderColor: tone === "danger" ? colors.destructive : colors.border,
+        well,
+        tone === "danger" && {
+          borderWidth: 1,
+          borderColor: colors.destructive,
+          borderTopColor: colors.destructive,
         },
       ]}
     >
@@ -62,7 +67,7 @@ export function Notice({
           hitSlop={12}
           onPress={onDismiss}
         >
-          <Feather name="x" size={18} color={colors.mutedForeground} />
+          <Icon name="close" size={18} color={colors.mutedForeground} />
         </Pressable>
       ) : null}
     </View>
@@ -242,8 +247,8 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: spacing.sm,
     padding: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.key,
+    borderCurve: "continuous",
   },
   noticeBody: { flex: 1, gap: spacing.sm },
   noticeAction: { alignSelf: "flex-start" },

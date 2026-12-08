@@ -1,12 +1,16 @@
-import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { MarkLoader } from "@/components/brand/mark-loader";
 import { Button } from "@/components/ui/button";
 import { Skeleton, StatePanel } from "@/components/ui/feedback";
-import { BackLink, Screen } from "@/components/ui/screen";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { IconKey } from "@/components/ui/icon-key";
+import { Screen, TopBar } from "@/components/ui/screen";
+import { Surface } from "@/components/ui/surface";
 import { Text } from "@/components/ui/text";
+import { Tray } from "@/components/ui/tray";
 import {
   analyticsOn,
   track,
@@ -16,7 +20,7 @@ import {
 import { httpStatus } from "@/lib/api/errors";
 import { useVivaFeedback } from "@/lib/hooks/use-viva-result";
 import { useTheme } from "@/theme/theme";
-import { radius, spacing } from "@/theme/tokens";
+import { fonts, radius, spacing } from "@/theme/tokens";
 import {
   STAGE_LABELS,
   STAGES,
@@ -30,21 +34,14 @@ const DATE = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
 });
 
-/** Back returns to the screen that opened the report; this is its name. */
-const CAME_FROM: Record<string, string> = {
-  vivas: "Your vivas",
-  group: "your group",
-};
-
 /**
  * One viva's report: what went well, what is not secure yet, and what to
  * practise next. There is no score; the feedback is written from the
  * conversation and may still be being prepared when this opens.
  */
 export default function ReportScreen() {
-  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { colors } = useTheme();
   const {
     data: session,
     isPending,
@@ -126,7 +123,7 @@ export default function ReportScreen() {
         <Frame>
           <View style={styles.preparing} accessibilityLiveRegion="polite">
             <View style={styles.preparingLabel}>
-              <ActivityIndicator size="small" color={colors.foreground} />
+              <MarkLoader label="Preparing your feedback" size={28} />
               <Text variant="label" tone="muted">
                 Preparing your feedback
               </Text>
@@ -162,11 +159,10 @@ export default function ReportScreen() {
 
   return (
     <Screen
-      footer={
-        <Button variant="ember" label="Start another viva" onPress={home} />
-      }
+      ground
+      bar={<TopBar title="Report" />}
+      footer={<Button label="Start another viva" onPress={home} />}
     >
-      <BackLink label={CAME_FROM[from ?? ""] ?? "Home"} />
       <ReportBody session={session} feedback={session.feedback} />
       {analyticsOn() ? (
         <FeedbackPrompt
@@ -179,10 +175,8 @@ export default function ReportScreen() {
 }
 
 function Frame({ children, fill }: { children: ReactNode; fill?: boolean }) {
-  const { from } = useLocalSearchParams<{ from?: string }>();
   return (
-    <Screen scroll={!fill}>
-      <BackLink label={CAME_FROM[from ?? ""] ?? "Home"} />
+    <Screen ground scroll={!fill} bar={<TopBar title="Report" />}>
       {children}
     </Screen>
   );
@@ -210,7 +204,7 @@ function ReportBody({
         <Text variant="label" tone="muted">
           {[`Class ${session.class_level}`, when].filter(Boolean).join(" · ")}
         </Text>
-        <Text variant="display" accessibilityRole="header">
+        <Text accessibilityRole="header" style={styles.topic}>
           {session.topic}
         </Text>
       </View>
@@ -220,38 +214,42 @@ function ReportBody({
           title="Where you are on each idea"
           subtitle="From this one conversation: Starting out → Building → Got it → Going further. Every idea can move along."
         >
-          {staged.map((concept, index) => {
-            const reached = STAGES.indexOf(concept.stage!);
-            return (
-              <View
-                key={index}
-                style={[styles.concept, { borderColor: colors.rule }]}
-                accessible
-                accessibilityLabel={`${concept.concept}: ${STAGE_LABELS[concept.stage!]}`}
-              >
-                <Text style={styles.conceptName}>{concept.concept}</Text>
-                <View style={styles.stage}>
-                  <View style={styles.dots}>
-                    {STAGES.map((stage, at) => (
-                      <View
-                        key={stage}
-                        style={[
-                          styles.dot,
-                          {
-                            backgroundColor:
-                              at <= reached ? colors.foreground : colors.muted,
-                          },
-                        ]}
-                      />
-                    ))}
+          <Tray>
+            {staged.map((concept, index) => {
+              const reached = STAGES.indexOf(concept.stage!);
+              return (
+                <View
+                  key={index}
+                  style={styles.concept}
+                  accessible
+                  accessibilityLabel={`${concept.concept}: ${STAGE_LABELS[concept.stage!]}`}
+                >
+                  <Text style={styles.conceptName}>{concept.concept}</Text>
+                  <View style={styles.stage}>
+                    <View style={styles.dots}>
+                      {STAGES.map((stage, at) => (
+                        <View
+                          key={stage}
+                          style={[
+                            styles.dot,
+                            {
+                              backgroundColor:
+                                at <= reached
+                                  ? colors.foreground
+                                  : colors.hairline,
+                            },
+                          ]}
+                        />
+                      ))}
+                    </View>
+                    <Text variant="small" tone="muted">
+                      {STAGE_LABELS[concept.stage!]}
+                    </Text>
                   </View>
-                  <Text variant="small" tone="muted">
-                    {STAGE_LABELS[concept.stage!]}
-                  </Text>
                 </View>
-              </View>
-            );
-          })}
+              );
+            })}
+          </Tray>
           {untested.length > 0 ? (
             <Text variant="small" tone="muted">
               Not really tested this time:{" "}
@@ -261,15 +259,15 @@ function ReportBody({
         </Section>
       ) : null}
 
-      <View style={[styles.goal, { backgroundColor: colors.card }]}>
-        <View style={[styles.goalBar, { backgroundColor: colors.ember }]} />
-        <View style={styles.goalText}>
+      <Surface look="raisedSmall" radius="lg" style={styles.goal}>
+        <View style={styles.goalLabel}>
+          <View style={[styles.goalPoint, { backgroundColor: colors.ember }]} />
           <Text variant="label" tone="muted">
             Your next goal
           </Text>
-          <Text variant="heading">{feedback.next_goal}</Text>
         </View>
-      </View>
+        <Text variant="heading">{feedback.next_goal}</Text>
+      </Surface>
 
       <Text style={styles.overview}>{feedback.overview}</Text>
 
@@ -280,7 +278,11 @@ function ReportBody({
               <Text tone="muted">Nothing was singled out this time.</Text>
             ) : (
               feedback.strengths.map((item, index) => (
-                <Point key={index} icon="check" color={colors.success}>
+                <Point
+                  key={index}
+                  icon="check_circle_filled"
+                  color={colors.success}
+                >
                   <Text style={styles.pointText}>{item.point}</Text>
                 </Point>
               ))
@@ -291,7 +293,7 @@ function ReportBody({
               <Text tone="muted">Nothing stood out as a gap this time.</Text>
             ) : (
               feedback.areas_to_work_on.map((item, index) => (
-                <Point key={index} icon="arrow-right" color={colors.emberText}>
+                <Point key={index} icon="adjust" color={colors.emberText}>
                   <Text style={styles.pointText}>{item.point}</Text>
                   {item.misconception ? (
                     <Text variant="small" tone="muted">
@@ -361,13 +363,15 @@ function Point({
   color,
   children,
 }: {
-  icon: "check" | "arrow-right";
+  icon: IconName;
   color: string;
   children: ReactNode;
 }) {
   return (
     <View style={styles.point}>
-      <Feather name={icon} size={18} color={color} style={styles.pointIcon} />
+      <View style={styles.pointIcon}>
+        <Icon name={icon} size={20} color={color} />
+      </View>
       <View style={styles.pointBody}>{children}</View>
     </View>
   );
@@ -391,14 +395,13 @@ function FeedbackPrompt({
   sessionId: string;
   evidence: VivaFeedback["evidence_status"];
 }) {
-  const { colors } = useTheme();
   const [at, setAt] = useState<FeedbackSubject | "thanks" | "closed">(
     "session",
   );
   if (at === "closed") return null;
 
   return (
-    <View style={[styles.prompt, { backgroundColor: colors.card }]}>
+    <Surface look="sunkenSmall" radius="lg" style={styles.prompt}>
       {at === "thanks" ? (
         <Text tone="muted" accessibilityLiveRegion="polite">
           Thank you. That helps us make Ambrace better.
@@ -406,11 +409,14 @@ function FeedbackPrompt({
       ) : (
         <>
           <View style={styles.promptHead}>
-            <Text variant="heading">{QUESTIONS[at]}</Text>
-            <Pressable
-              accessibilityRole="button"
+            <Text variant="heading" style={styles.question}>
+              {QUESTIONS[at]}
+            </Text>
+            <IconKey
+              icon="close"
+              size={48}
+              look="flat"
               accessibilityLabel="Close these questions"
-              hitSlop={12}
               onPress={() => {
                 track("viva_feedback_dismissed", {
                   viva_session_id: sessionId,
@@ -418,9 +424,7 @@ function FeedbackPrompt({
                 });
                 setAt("closed");
               }}
-            >
-              <Feather name="x" size={18} color={colors.mutedForeground} />
-            </Pressable>
+            />
           </View>
           <View style={styles.ratings}>
             {RATINGS.map((rating) => (
@@ -444,7 +448,7 @@ function FeedbackPrompt({
           </View>
         </>
       )}
-    </View>
+    </Surface>
   );
 }
 
@@ -458,23 +462,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  goal: {
-    flexDirection: "row",
-    borderRadius: radius.lg,
-    overflow: "hidden",
-  },
-  goalBar: { width: 4 },
-  goalText: { flex: 1, gap: spacing.xs, padding: spacing.md },
+  topic: { fontFamily: fonts.headingLight, fontSize: 30, lineHeight: 38 },
+  goal: { gap: spacing.sm, padding: spacing.md },
+  goalLabel: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  goalPoint: { width: 10, height: 10, borderRadius: radius.pill },
+  question: { flex: 1 },
   section: { gap: spacing.sm + 4 },
   point: { flexDirection: "row", gap: spacing.sm + 4 },
-  pointIcon: { marginTop: 3 },
+  pointIcon: { marginTop: 2 },
   pointBody: { flex: 1, gap: 2 },
   pointText: { lineHeight: 24 },
   number: { width: 20 },
   concept: {
     gap: spacing.xs + 2,
-    paddingBottom: spacing.sm + 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.md - spacing.xs,
   },
   conceptName: { lineHeight: 22 },
   stage: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
@@ -483,7 +485,6 @@ const styles = StyleSheet.create({
   prompt: {
     gap: spacing.sm + 4,
     padding: spacing.md,
-    borderRadius: radius.lg,
     marginTop: spacing.md,
   },
   promptHead: {

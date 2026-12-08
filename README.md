@@ -30,7 +30,7 @@ The Android native build fails on Windows when a generated file path passes 260 
 - Proper fix (needs an administrator): turn on Windows long paths (`LongPathsEnabled`), as the Expo docs describe.
 - Without admin: keep the real folder at a short path such as `D:\am` and, if wanted, link the usual location to it with `mklink /J`. Run builds from the short path.
 
-`react-native-gesture-handler`, `react-native-reanimated` and `react-native-worklets` are left out of the native build (`expo.autolinking.exclude` in `package.json`): the app does not use them and they are the longest paths. Animations use React Native's own `Animated`.
+`react-native-gesture-handler`, `react-native-reanimated` and `react-native-worklets` are part of the native build (UI v2 uses them for the sidebar and the mark). They have the longest paths in the project; the build was checked from `D:m` on 2026-12-08, for 32-bit and 64-bit phones.
 
 ## Checks
 

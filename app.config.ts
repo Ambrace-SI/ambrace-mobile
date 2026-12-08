@@ -33,7 +33,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   runtimeVersion: { policy: "fingerprint" },
   plugins: [
     "expo-router",
-    ["expo-splash-screen", { backgroundColor: INK }],
+    [
+      "expo-splash-screen",
+      {
+        backgroundColor: INK,
+        // The still mark. The launch screen draws the same mark at the same
+        // size and place, then sets it moving.
+        image: "./assets/images/splash-mark.png",
+        imageWidth: 120,
+      },
+    ],
     "expo-status-bar",
     "expo-secure-store",
     "expo-font",

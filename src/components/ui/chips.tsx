@@ -1,8 +1,10 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { KEY_INK_FOREGROUND } from "@/theme/surfaces";
 import { useTheme } from "@/theme/theme";
 import { fonts, MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 
+import { Keycap } from "./keycap";
 import { Text } from "./text";
 
 type ChoiceChipsProps<Value extends string | number> = {
@@ -50,35 +52,36 @@ export function ChoiceChips<Value extends string | number>({
         {options.map((option) => {
           const selected = option.value === value;
           return (
-            <Pressable
+            <Keycap
               key={String(option.value)}
               accessibilityRole="radio"
-              accessibilityState={{ selected }}
               accessibilityLabel={option.label}
+              selected={selected}
+              // The chosen one is the Ink key, so it reads at a glance.
+              pressedLook={selected ? "keyInk" : "pressed"}
+              radius={large ? "island" : "key"}
+              haptic
               onPress={() =>
                 onChange(selected && clearable ? null : option.value)
               }
-              style={({ pressed }) => [
+              style={[
                 styles.chip,
                 large && styles.large,
-                {
-                  flexBasis: `${100 / columns - 3}%`,
-                  backgroundColor: selected ? colors.primary : colors.muted,
-                  opacity: pressed ? 0.85 : 1,
-                },
+                { flexBasis: `${100 / columns - 3}%` },
               ]}
             >
               <Text
                 variant="heading"
-                style={{
-                  color: selected
-                    ? colors.primaryForeground
-                    : colors.foreground,
-                }}
+                style={selected && { color: KEY_INK_FOREGROUND }}
               >
                 {option.label}
               </Text>
-            </Pressable>
+              {selected ? (
+                <View
+                  style={[styles.point, { backgroundColor: colors.ember }]}
+                />
+              ) : null}
+            </Keycap>
           );
         })}
       </View>
@@ -102,10 +105,10 @@ const styles = StyleSheet.create({
   chip: {
     flexGrow: 1,
     minHeight: MIN_TOUCH_TARGET,
+    flexDirection: "row",
+    gap: spacing.sm,
     paddingHorizontal: spacing.sm,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  large: { minHeight: 72, borderRadius: radius.lg },
+  large: { minHeight: 72 },
+  point: { width: 8, height: 8, borderRadius: radius.pill },
 });

@@ -1,8 +1,9 @@
 import { Stack } from "expo-router";
 import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
 import { PhoneNumberPrompt } from "@/components/app/phone-number-prompt";
+import { MarkLoader } from "@/components/brand/mark-loader";
 import { StatePanel } from "@/components/ui/feedback";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
@@ -11,6 +12,7 @@ import { isSignedOutError } from "@/lib/api/errors";
 import { leaveAmbrace } from "@/lib/auth/session";
 import { useMe } from "@/lib/hooks/use-me";
 import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
+import { useLaunch } from "@/lib/launch/launch";
 import { useVivaStore } from "@/lib/store/viva-store";
 import { useTheme } from "@/theme/theme";
 import { spacing } from "@/theme/tokens";
@@ -29,6 +31,14 @@ export default function AppLayout() {
   const me = useMe();
   const account = useSignInAccount();
   const refused = isSignedOutError(me.error);
+
+  // The launch screen waits for the profile to answer or fail, so the first
+  // thing a signed-in student sees is their own screen, not a loader.
+  const settleProfile = useLaunch((state) => state.settleProfile);
+  const profileSettled = !me.isPending;
+  useEffect(() => {
+    if (profileSettled) settleProfile();
+  }, [profileSettled, settleProfile]);
 
   useEffect(() => {
     if (refused) void leaveAmbrace({ forced: true });
@@ -86,7 +96,7 @@ export default function AppLayout() {
           <Stack.Screen name="teacher" />
         </Stack.Protected>
         <Stack.Protected guard={student}>
-          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="index" />
           {/* A viva is left with its own button, never by a stray swipe. */}
           <Stack.Screen name="viva" options={{ gestureEnabled: false }} />
           <Stack.Screen name="report/[id]" />
@@ -102,19 +112,23 @@ export default function AppLayout() {
   );
 }
 
-/** Asks for a missing phone number, but never over a live viva. */
+/**
+ * Asks for a missing phone number, but never over a live viva, and not until
+ * the launch screen has gone (the prompt is a system window and would sit
+ * on top of it).
+ */
 function PhoneGate({ phoneMissing }: { phoneMissing: boolean }) {
+  const launched = useLaunch((state) => state.done);
   const inViva = useVivaStore(
     (state) =>
       state.sessionState === SessionState.STARTING ||
       state.sessionState === SessionState.ACTIVE ||
       state.sessionState === SessionState.CONCLUDING,
   );
-  return <PhoneNumberPrompt visible={phoneMissing && !inViva} />;
+  return <PhoneNumberPrompt visible={phoneMissing && !inViva && launched} />;
 }
 
 function OneMoment() {
-  const { colors } = useTheme();
   return (
     <Screen scroll={false}>
       <View
@@ -124,10 +138,8 @@ function OneMoment() {
           justifyContent: "center",
           gap: spacing.md,
         }}
-        accessibilityRole="progressbar"
-        accessibilityLabel="One moment"
       >
-        <ActivityIndicator color={colors.foreground} />
+        <MarkLoader label="One moment" />
         <Text tone="muted">One moment</Text>
       </View>
     </Screen>
