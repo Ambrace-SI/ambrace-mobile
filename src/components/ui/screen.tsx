@@ -11,8 +11,9 @@ import {
 import { type Edge, SafeAreaView } from "react-native-safe-area-context";
 
 import { useTheme } from "@/theme/theme";
-import { MIN_TOUCH_TARGET, spacing } from "@/theme/tokens";
+import { fonts, MIN_TOUCH_TARGET, spacing } from "@/theme/tokens";
 
+import { IconKey } from "./icon-key";
 import { Text } from "./text";
 
 type ScreenProps = {
@@ -22,6 +23,10 @@ type ScreenProps = {
   scroll?: boolean;
   edges?: Edge[];
   padded?: boolean;
+  /** Stays at the top while the body scrolls: usually a `TopBar`. */
+  bar?: ReactNode;
+  /** Sits on the UI v2 page colour, so raised and sunken shapes look cut from it. */
+  ground?: boolean;
 };
 
 /**
@@ -38,31 +43,74 @@ export function Screen({
   scroll = true,
   edges = ["top", "bottom"],
   padded = true,
+  bar,
+  ground = false,
 }: ScreenProps) {
   const { colors } = useTheme();
+  // UI v2 screens line their content up with the top bar's keys.
+  const padding = !padded ? null : ground ? styles.paddedGround : styles.padded;
   const body = scroll ? (
     <ScrollView
       style={styles.flex}
-      contentContainerStyle={[styles.content, padded && styles.padded]}
+      contentContainerStyle={[styles.content, padding]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       {children}
     </ScrollView>
   ) : (
-    <View style={[styles.flex, padded && styles.padded]}>{children}</View>
+    <View style={[styles.flex, padding]}>{children}</View>
   );
 
   return (
     <SafeAreaView
       edges={edges}
-      style={[styles.flex, { backgroundColor: colors.background }]}
+      style={[
+        styles.flex,
+        { backgroundColor: ground ? colors.ground : colors.background },
+      ]}
     >
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        {bar}
         {body}
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
+        {footer ? (
+          <View style={[styles.footer, ground && styles.footerGround]}>
+            {footer}
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * The top of a UI v2 screen: a key that leaves it, then the screen's name.
+ * A sheet-like screen passes `close` and gets a cross instead of an arrow.
+ */
+export function TopBar({
+  title,
+  close = false,
+  onBack,
+}: {
+  title: string;
+  close?: boolean;
+  onBack?: () => void;
+}) {
+  const router = useRouter();
+  return (
+    <View style={styles.bar}>
+      <IconKey
+        icon={close ? "close" : "arrow_back"}
+        accessibilityLabel={close ? "Close" : "Back"}
+        onPress={
+          onBack ??
+          (() => (router.canGoBack() ? router.back() : router.replace("/")))
+        }
+      />
+      <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+        {title}
+      </Text>
+    </View>
   );
 }
 
@@ -97,11 +145,30 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, gap: spacing.md },
   padded: { padding: spacing.lg },
+  paddedGround: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.lg,
+  },
+  footerGround: { paddingHorizontal: spacing.md },
   footer: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
     gap: spacing.sm,
+  },
+  bar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md - spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  title: {
+    flex: 1,
+    fontFamily: fonts.headingRegular,
+    fontSize: 22,
+    lineHeight: 28,
   },
   back: {
     minHeight: MIN_TOUCH_TARGET,

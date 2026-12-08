@@ -2,13 +2,15 @@ import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { Button } from "@/components/ui/button";
 import { Notice, Skeleton, StatePanel, toast } from "@/components/ui/feedback";
-import { BackLink, Screen } from "@/components/ui/screen";
+import { Icon } from "@/components/ui/icon";
+import { OptionKey } from "@/components/ui/option-key";
+import { Screen, TopBar } from "@/components/ui/screen";
 import { ConfirmSheet } from "@/components/ui/sheet";
+import { Surface } from "@/components/ui/surface";
 import { Text } from "@/components/ui/text";
-import { AssignedCard } from "@/components/viva/assigned-card";
 import { reportPath } from "@/lib/auth/routes";
+import { assignedDetail } from "@/lib/groups/assigned-detail";
 import {
   useAssigned,
   useJoinedGroups,
@@ -16,7 +18,8 @@ import {
 } from "@/lib/groups/use-groups";
 import { describeGroup } from "@/lib/groups/wording";
 import { useVivaLaunch } from "@/lib/viva/launch";
-import { spacing } from "@/theme/tokens";
+import { useTheme } from "@/theme/theme";
+import { fonts, radius, spacing } from "@/theme/tokens";
 import type { StudentAssignment } from "@/types/assignments";
 
 const JOINED = new Intl.DateTimeFormat("en-IN", {
@@ -29,17 +32,17 @@ const JOINED = new Intl.DateTimeFormat("en-IN", {
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { colors } = useTheme();
   const groups = useJoinedGroups();
   const assigned = useAssigned();
   const leave = useLeaveGroup();
   const [confirming, setConfirming] = useState(false);
 
-  const back = <BackLink label="Home" />;
+  const bar = <TopBar title="Group" />;
 
   if (groups.isPending) {
     return (
-      <Screen>
-        {back}
+      <Screen ground bar={bar}>
         <View
           accessibilityRole="progressbar"
           accessibilityLabel="Loading this group"
@@ -52,8 +55,7 @@ export default function GroupScreen() {
   }
   if (groups.isError) {
     return (
-      <Screen scroll={false}>
-        {back}
+      <Screen ground bar={bar} scroll={false}>
         <StatePanel
           title="We can't load this group"
           body="Check your connection and try again."
@@ -72,8 +74,7 @@ export default function GroupScreen() {
   const group = groups.data.find((joined) => joined.group_id === id);
   if (!group) {
     return (
-      <Screen scroll={false}>
-        {back}
+      <Screen ground bar={bar} scroll={false}>
         <StatePanel
           title="You're not in this group"
           body="You may have left it, or it was removed by whoever ran it."
@@ -90,7 +91,7 @@ export default function GroupScreen() {
   const act = (assignment: StudentAssignment) => {
     if (assignment.status === "done") {
       if (assignment.session_id)
-        router.push(`${reportPath(assignment.session_id)}?from=group` as Href);
+        router.push(reportPath(assignment.session_id) as Href);
       return;
     }
     useVivaLaunch.getState().setLastError(null);
@@ -101,13 +102,12 @@ export default function GroupScreen() {
   const joined = new Date(group.joined_at);
 
   return (
-    <Screen>
-      {back}
+    <Screen ground bar={bar}>
       <View style={styles.head}>
         <Text variant="label" tone="muted">
           {describeGroup(group)}
         </Text>
-        <Text variant="display" accessibilityRole="header">
+        <Text accessibilityRole="header" style={styles.name}>
           {group.name}
         </Text>
         {Number.isNaN(joined.getTime()) ? null : (
@@ -118,8 +118,13 @@ export default function GroupScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text variant="heading" accessibilityRole="header">
-          Vivas
+        <Text
+          variant="label"
+          tone="muted"
+          accessibilityRole="header"
+          style={styles.inset}
+        >
+          Vivas from {group.owner_name}
         </Text>
         {assigned.isPending ? (
           <Skeleton />
@@ -134,31 +139,63 @@ export default function GroupScreen() {
             We couldn&apos;t load the vivas.
           </Notice>
         ) : vivas.length === 0 ? (
-          <View style={styles.empty}>
-            <Text variant="heading">No vivas set yet</Text>
-            <Text tone="muted">
-              When {group.owner_name} sets a viva for this group, it appears
-              here and on your home page. Your reports from it go to them as
-              well.
+          <Surface look="sunkenSmall" style={styles.empty}>
+            <Text variant="heading" style={styles.emptyTitle}>
+              No vivas set yet
             </Text>
-          </View>
+            <Text variant="small" tone="muted">
+              When {group.owner_name} sets a viva for this group, it appears
+              here and in your menu. Your reports from it go to them as well.
+            </Text>
+          </Surface>
         ) : (
-          vivas.map((assignment) => (
-            <AssignedCard
-              key={assignment.assignment_id}
-              assignment={assignment}
-              showOwner={false}
-              actionLabel={assignment.status === "done" ? "Report" : "Start"}
-              onAction={() => act(assignment)}
-            />
-          ))
+          vivas.map((assignment) => {
+            const done = assignment.status === "done";
+            const action = done ? "Report" : "Start";
+            return (
+              <OptionKey
+                key={assignment.assignment_id}
+                title={assignment.title}
+                subtitle={assignedDetail(assignment, { showOwner: false })}
+                accessibilityLabel={`${action}: ${assignment.title}`}
+                leading={
+                  done ? (
+                    <Surface look="sunkenSmall" radius="md" style={styles.well}>
+                      <Icon name="check_circle_filled" size={21} />
+                    </Surface>
+                  ) : (
+                    <View
+                      style={[styles.well, { backgroundColor: colors.primary }]}
+                    >
+                      <Icon
+                        name="assignment"
+                        size={20}
+                        color={colors.primaryForeground}
+                      />
+                    </View>
+                  )
+                }
+                trailing={
+                  <View style={styles.action}>
+                    <Text variant="label">{action}</Text>
+                    <Icon
+                      name="chevron_right"
+                      size={20}
+                      color={colors.mutedForeground}
+                    />
+                  </View>
+                }
+                onPress={() => act(assignment)}
+              />
+            );
+          })
         )}
       </View>
 
-      <Button
-        variant="ghost"
-        label="Leave this group"
-        tone="danger"
+      <OptionKey
+        title="Leave this group"
+        look="flat"
+        leading={<Icon name="logout" size={20} color={colors.destructive} />}
         onPress={() => setConfirming(true)}
         style={styles.leave}
       />
@@ -190,8 +227,19 @@ export default function GroupScreen() {
 }
 
 const styles = StyleSheet.create({
-  head: { gap: spacing.xs },
-  section: { gap: spacing.sm + 4, marginTop: spacing.md },
-  empty: { gap: spacing.xs },
-  leave: { marginTop: spacing.lg },
+  head: { gap: spacing.xs, paddingHorizontal: spacing.xs },
+  name: { fontFamily: fonts.headingLight, fontSize: 30, lineHeight: 38 },
+  section: { gap: 10, marginTop: spacing.sm },
+  inset: { paddingHorizontal: spacing.xs },
+  empty: { padding: spacing.md, gap: spacing.xs },
+  emptyTitle: { fontSize: 15, lineHeight: 21 },
+  well: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  action: { flexDirection: "row", alignItems: "center", gap: 2 },
+  leave: { minHeight: 52, marginTop: spacing.md },
 });

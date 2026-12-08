@@ -1,12 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { MarkLoader } from "@/components/brand/mark-loader";
 import { Button } from "@/components/ui/button";
 import { Notice, StatePanel, toast } from "@/components/ui/feedback";
 import { CODE_LENGTH, TextField } from "@/components/ui/fields";
-import { BackLink, Screen } from "@/components/ui/screen";
+import { Icon } from "@/components/ui/icon";
+import { Screen, TopBar } from "@/components/ui/screen";
+import { Surface } from "@/components/ui/surface";
 import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
 import { httpStatus } from "@/lib/api/errors";
@@ -16,7 +19,7 @@ import {
   useInvitePreview,
   useJoinGroup,
 } from "@/lib/groups/use-groups";
-import { spacing } from "@/theme/tokens";
+import { fonts, radius, spacing } from "@/theme/tokens";
 
 /** Codes are typed from a board or a message: spaces and dashes are noise. */
 function cleanCode(typed: string): string {
@@ -63,6 +66,7 @@ export default function JoinScreen() {
 
   const close = () =>
     router.canGoBack() ? router.back() : router.replace("/");
+  const bar = <TopBar close title="Join a group" onBack={close} />;
 
   if (!code || dead) {
     const submit = () => {
@@ -76,10 +80,13 @@ export default function JoinScreen() {
       setCode(cleaned);
     };
     return (
-      <Screen footer={<Button label="Continue" onPress={submit} />}>
-        <BackLink label="Close" onPress={close} />
+      <Screen
+        ground
+        bar={bar}
+        footer={<Button label="Continue" onPress={submit} />}
+      >
         <View style={styles.head}>
-          <Text variant="display" accessibilityRole="header">
+          <Text accessibilityRole="header" style={styles.title}>
             Enter your group code
           </Text>
           <Text tone="muted">Your teacher will have shared it with you.</Text>
@@ -111,14 +118,9 @@ export default function JoinScreen() {
 
   if (invite.isPending) {
     return (
-      <Screen scroll={false}>
-        <BackLink label="Close" onPress={close} />
-        <View
-          style={styles.waiting}
-          accessibilityRole="progressbar"
-          accessibilityLabel="Opening the invite"
-        >
-          <ActivityIndicator />
+      <Screen ground bar={bar} scroll={false}>
+        <View style={styles.waiting}>
+          <MarkLoader label="Opening the invite" />
           <Text tone="muted">One moment</Text>
         </View>
       </Screen>
@@ -127,8 +129,7 @@ export default function JoinScreen() {
 
   if (invite.isError) {
     return (
-      <Screen scroll={false}>
-        <BackLink label="Close" onPress={close} />
+      <Screen ground bar={bar} scroll={false}>
         <StatePanel
           title="We can't open this invite"
           body="Check your connection and try again."
@@ -148,12 +149,11 @@ export default function JoinScreen() {
 
   if (preview.already_member) {
     return (
-      <Screen scroll={false}>
-        <BackLink label="Close" onPress={close} />
+      <Screen ground bar={bar} scroll={false}>
         <StatePanel
           label={details}
           title={`You're already part of ${preview.group_name}`}
-          body={`There's nothing more to do. Vivas ${preview.owner_name} sets for this group will appear on your home page.`}
+          body={`There's nothing more to do. Vivas ${preview.owner_name} sets for this group will appear in your menu.`}
           action={{ label: "Go to home", onPress: () => router.dismissTo("/") }}
         />
       </Screen>
@@ -179,10 +179,11 @@ export default function JoinScreen() {
 
   return (
     <Screen
+      ground
+      bar={bar}
       footer={
         <>
           <Button
-            variant="ember"
             label="Join group"
             busyLabel="Joining…"
             busy={join.isPending}
@@ -192,27 +193,45 @@ export default function JoinScreen() {
         </>
       }
     >
-      <BackLink label="Close" onPress={close} />
       <View style={styles.head}>
         <Text variant="label" tone="muted">
           {details}
         </Text>
-        <Text variant="display" accessibilityRole="header">
+        <Text accessibilityRole="header" style={styles.title}>
           Join {preview.group_name}
         </Text>
-        <Text tone="muted">
+      </View>
+      <Surface look="sunkenSmall" radius="lg" style={styles.what}>
+        <Surface look="raisedSmall" radius="md" style={styles.well}>
+          <Icon name="groups" size={21} />
+        </Surface>
+        <Text style={styles.whatText}>
           {preview.owner_name} will be able to set vivas for you and read the
           reports of those vivas. They never hear or read what you said, only
           the report.
         </Text>
-      </View>
+      </Surface>
       {joinError ? <Notice tone="danger">{joinError}</Notice> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  head: { gap: spacing.sm, marginTop: spacing.md },
+  head: { gap: spacing.sm, paddingHorizontal: spacing.xs },
+  title: { fontFamily: fonts.headingLight, fontSize: 30, lineHeight: 38 },
+  what: {
+    flexDirection: "row",
+    gap: spacing.md - spacing.xs,
+    padding: spacing.md,
+  },
+  well: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  whatText: { flex: 1 },
   waiting: {
     flex: 1,
     alignItems: "center",
