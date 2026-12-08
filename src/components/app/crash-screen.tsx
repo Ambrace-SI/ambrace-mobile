@@ -15,7 +15,7 @@ export function CrashScreen({ error, retry }: ErrorBoundaryProps) {
   }, [error]);
 
   return (
-    <Screen scroll={false}>
+    <Screen ground scroll={false}>
       <StatePanel
         title="Something went wrong"
         body="This screen could not open. Your vivas and reports are safe."

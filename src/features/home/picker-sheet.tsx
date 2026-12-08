@@ -193,7 +193,6 @@ export function PickerSheet({
 
   return (
     <Sheet
-      ground
       visible={step !== null}
       onClose={close}
       title={STEP_TITLES[shown]}

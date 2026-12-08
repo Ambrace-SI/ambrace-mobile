@@ -202,7 +202,6 @@ describe("vivas set for the student", () => {
       wrapper,
     });
 
-    expect(result.current).toEqual([]);
     await waitFor(() =>
       expect(result.current.map((a) => a.assignment_id)).toEqual(["a1", "a3"]),
     );

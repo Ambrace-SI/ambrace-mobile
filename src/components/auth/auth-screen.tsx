@@ -5,7 +5,7 @@ import { OrbMark } from "@/components/app/orb-mark";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/theme/theme";
-import { spacing } from "@/theme/tokens";
+import { fonts, spacing } from "@/theme/tokens";
 
 /** The frame around sign-in, sign-up and password reset. */
 export function AuthScreen({
@@ -21,18 +21,20 @@ export function AuthScreen({
 }) {
   const { colors } = useTheme();
   return (
-    <Screen footer={footer}>
+    <Screen ground footer={footer}>
       <View style={styles.brand}>
         <OrbMark
           size={72}
           color={colors.foreground}
           quiet={colors.mutedForeground}
-          surface={colors.background}
+          surface={colors.ground}
         />
         <Text variant="heading">Ambrace</Text>
       </View>
       <View style={styles.heading}>
-        <Text variant="display">{title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>
+          {title}
+        </Text>
         <Text tone="muted">{description}</Text>
       </View>
       <View style={styles.form}>{children}</View>
@@ -48,6 +50,11 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     marginLeft: -6,
   },
-  heading: { gap: spacing.xs, marginTop: spacing.md },
+  heading: {
+    gap: spacing.xs,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.xs,
+  },
+  title: { fontFamily: fonts.headingLight, fontSize: 30, lineHeight: 38 },
   form: { gap: spacing.md, marginTop: spacing.md },
 });

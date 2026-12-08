@@ -113,7 +113,7 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
+          contentStyle: { backgroundColor: colors.ground },
         }}
       >
         <Stack.Protected guard={signedIn}>

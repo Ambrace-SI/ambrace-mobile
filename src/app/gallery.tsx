@@ -1,10 +1,19 @@
 import { useRouter } from "expo-router";
-import { type ReactNode, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import { BackHandler, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import OnboardingScreen from "@/app/(app)/onboarding";
+import SignInScreen from "@/app/(auth)/index";
+import ResetPasswordScreen from "@/app/(auth)/reset-password";
+import SignUpScreen from "@/app/(auth)/sign-up";
+import { CrashScreen } from "@/components/app/crash-screen";
 import { AnimatedMark } from "@/components/brand/animated-mark";
 import { MarkLoader } from "@/components/brand/mark-loader";
+import { Button } from "@/components/ui/button";
+import { ChoiceChips } from "@/components/ui/chips";
+import { Notice } from "@/components/ui/feedback";
+import { PasswordField, TextField } from "@/components/ui/fields";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { IconKey } from "@/components/ui/icon-key";
 import { ICON_PATHS } from "@/components/ui/icon-paths";
@@ -29,6 +38,23 @@ const DOCK_KEYS = homeView({
 }).keys;
 const ICON_NAMES = Object.keys(ICON_PATHS) as IconName[];
 
+/** Whole screens a signed-in tester cannot otherwise reach. Back returns here. */
+const SCREENS = {
+  "Sign in": () => <SignInScreen />,
+  "Sign up": () => <SignUpScreen />,
+  "Reset password": () => <ResetPasswordScreen />,
+  Onboarding: () => <OnboardingScreen />,
+  Crash: () => (
+    <CrashScreen error={new Error("Example")} retry={async () => {}} />
+  ),
+};
+type ScreenName = keyof typeof SCREENS;
+const SCREEN_NAMES = Object.keys(SCREENS) as ScreenName[];
+const CLASSES = [5, 6, 7, 8].map((level) => ({
+  value: level,
+  label: String(level),
+}));
+
 /**
  * Every look and primitive of UI v2 on one screen, for the test app only.
  * A new screen is built from what is here; if something is missing, it is
@@ -41,6 +67,23 @@ export default function Gallery() {
   const force = useTierStore((state) => state.force);
   // A new key remounts the mark, which plays its greeting again.
   const [greeting, setGreeting] = useState(0);
+  const [screen, setScreen] = useState<ScreenName | null>(null);
+  const [typed, setTyped] = useState("Asha");
+  const [level, setLevel] = useState<number | null>(6);
+
+  useEffect(() => {
+    if (!screen) return;
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        setScreen(null);
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [screen]);
+
+  if (screen) return SCREENS[screen]();
 
   return (
     <SafeAreaView style={[styles.flex, { backgroundColor: colors.ground }]}>
@@ -81,6 +124,47 @@ export default function Gallery() {
         <Text variant="small" tone="muted">
           This phone is {deviceTier} by itself.
         </Text>
+
+        <Section title="First-run screens (Back returns here)">
+          <View style={styles.wrap}>
+            {SCREEN_NAMES.map((name) => (
+              <Toggle
+                key={name}
+                label={name}
+                on={false}
+                onPress={() => setScreen(name)}
+              />
+            ))}
+          </View>
+        </Section>
+
+        <Section title="Forms">
+          <TextField label="Name" value={typed} onChangeText={setTyped} />
+          <TextField
+            label="School"
+            optional
+            value=""
+            placeholder="Empty, with an error"
+            error="Enter your school."
+          />
+          <PasswordField label="Password" value="secret-example" />
+          <ChoiceChips
+            legend="Class"
+            options={CLASSES}
+            value={level}
+            onChange={setLevel}
+          />
+          <Notice>A note about this screen.</Notice>
+          <Notice
+            tone="danger"
+            action={{ label: "Try again", onPress: () => {} }}
+          >
+            Something could not be saved.
+          </Notice>
+          <Button label="Main action" />
+          <Button variant="secondary" label="Second action" />
+          <Button variant="ghost" label="Quiet action" />
+        </Section>
 
         <Section title="Dial">
           <View style={styles.dials}>

@@ -1,21 +1,18 @@
-import { Feather } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchUserAttributes } from "aws-amplify/auth";
 import { useEffect, useRef, useState } from "react";
-import {
-  BackHandler,
-  Keyboard,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
 
 import { PhoneField } from "@/components/forms/phone-field";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/chips";
 import { Notice } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/fields";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { IconKey } from "@/components/ui/icon-key";
+import { OptionKey } from "@/components/ui/option-key";
 import { Screen } from "@/components/ui/screen";
+import { Surface } from "@/components/ui/surface";
 import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
 import { isSignedOutError } from "@/lib/api/errors";
@@ -36,7 +33,7 @@ import {
   validateRequired,
 } from "@/lib/onboarding/profile-form";
 import { useTheme } from "@/theme/theme";
-import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
+import { fonts, MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 import {
   type AccountType,
   BOARD_LABELS,
@@ -222,6 +219,7 @@ export default function OnboardingScreen() {
 
   return (
     <Screen
+      ground
       footer={
         step === "who" ? (
           <Button
@@ -247,15 +245,12 @@ export default function OnboardingScreen() {
     >
       <View style={styles.top}>
         {canGoBack ? (
-          <Pressable
-            accessibilityRole="button"
+          <IconKey
+            icon="arrow_back"
             accessibilityLabel="Back to the last question"
             disabled={save.isPending}
             onPress={goBack}
-            style={styles.back}
-          >
-            <Feather name="arrow-left" size={22} color={colors.foreground} />
-          </Pressable>
+          />
         ) : null}
         <View
           style={styles.segments}
@@ -271,7 +266,7 @@ export default function OnboardingScreen() {
                 styles.segment,
                 {
                   backgroundColor:
-                    index <= at ? colors.foreground : colors.muted,
+                    index <= at ? colors.foreground : colors.hairline,
                 },
               ]}
             />
@@ -280,7 +275,7 @@ export default function OnboardingScreen() {
       </View>
 
       <View style={styles.heading}>
-        <Text variant="display" accessibilityRole="header">
+        <Text accessibilityRole="header" style={styles.title}>
           {title}
         </Text>
         <Text tone="muted">{description}</Text>
@@ -292,13 +287,13 @@ export default function OnboardingScreen() {
         {step === "who" ? (
           <>
             <WhoCard
-              icon="book-open"
+              icon="menu_book"
               title="I'm a student"
               body="Practise vivas and see how you're doing."
               onPress={() => choose("student")}
             />
             <WhoCard
-              icon="users"
+              icon="groups"
               title="I'm a teacher"
               body="Set vivas for your class and read their reports."
               onPress={() => choose("teacher")}
@@ -384,31 +379,29 @@ function WhoCard({
   body,
   onPress,
 }: {
-  icon: "book-open" | "users";
+  icon: IconName;
   title: string;
   body: string;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
+    <OptionKey
+      title={title}
+      subtitle={body}
       accessibilityLabel={`${title}. ${body}`}
-      android_ripple={{ color: colors.pill }}
+      haptic
+      leading={
+        <Surface look="sunkenSmall" radius="md" style={styles.well}>
+          <Icon name={icon} size={22} />
+        </Surface>
+      }
+      trailing={
+        <Icon name="chevron_right" size={20} color={colors.mutedForeground} />
+      }
       onPress={onPress}
-      style={[styles.card, { backgroundColor: colors.card }]}
-    >
-      <View style={[styles.cardIcon, { backgroundColor: colors.muted }]}>
-        <Feather name={icon} size={22} color={colors.foreground} />
-      </View>
-      <View style={styles.cardText}>
-        <Text variant="heading">{title}</Text>
-        <Text variant="small" tone="muted">
-          {body}
-        </Text>
-      </View>
-      <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
-    </Pressable>
+      style={styles.who}
+    />
   );
 }
 
@@ -419,32 +412,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  back: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    marginLeft: -10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   segments: { flex: 1, flexDirection: "row", gap: spacing.xs + 2 },
   segment: { flex: 1, height: 4, borderRadius: radius.pill },
-  heading: { gap: spacing.xs },
+  heading: { gap: spacing.xs, paddingHorizontal: spacing.xs },
+  title: { fontFamily: fonts.headingLight, fontSize: 30, lineHeight: 38 },
   answer: { gap: spacing.md },
-  card: {
-    minHeight: 96,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    overflow: "hidden",
-  },
-  cardIcon: {
+  who: { minHeight: 88 },
+  well: {
     width: 48,
     height: 48,
-    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
   },
-  cardText: { flex: 1, gap: 2 },
 });

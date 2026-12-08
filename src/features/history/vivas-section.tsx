@@ -149,7 +149,6 @@ export function VivasSection({
       )}
 
       <Sheet
-        ground
         visible={action?.kind === "menu"}
         onClose={() => setAction(null)}
         title={action?.row.title ?? ""}

@@ -27,8 +27,6 @@ type SheetProps = {
    * top row. The title is still what a screen reader calls the sheet.
    */
   header?: ReactNode;
-  /** Sits on the UI v2 page colour, so raised keys inside it look cut from it. */
-  ground?: boolean;
   /** A sheet the student must answer cannot be dismissed by tapping outside. */
   dismissable?: boolean;
 };
@@ -48,7 +46,6 @@ export function Sheet({
   description,
   children,
   header,
-  ground = false,
   dismissable = true,
 }: SheetProps) {
   const { colors } = useTheme();
@@ -98,7 +95,7 @@ export function Sheet({
           style={[
             styles.panel,
             {
-              backgroundColor: ground ? colors.ground : colors.background,
+              backgroundColor: colors.ground,
               paddingBottom: insets.bottom + spacing.md,
               transform: [{ translateY: pull }],
             },
