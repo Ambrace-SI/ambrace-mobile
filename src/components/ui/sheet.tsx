@@ -22,6 +22,13 @@ type SheetProps = {
   title: string;
   description?: string;
   children: ReactNode;
+  /**
+   * Drawn in place of the title and description, for a sheet with its own
+   * top row. The title is still what a screen reader calls the sheet.
+   */
+  header?: ReactNode;
+  /** Sits on the UI v2 page colour, so raised keys inside it look cut from it. */
+  ground?: boolean;
   /** A sheet the student must answer cannot be dismissed by tapping outside. */
   dismissable?: boolean;
 };
@@ -40,6 +47,8 @@ export function Sheet({
   title,
   description,
   children,
+  header,
+  ground = false,
   dismissable = true,
 }: SheetProps) {
   const { colors } = useTheme();
@@ -85,22 +94,35 @@ export function Sheet({
         />
         <Animated.View
           accessibilityViewIsModal
+          accessibilityLabel={header ? title : undefined}
           style={[
             styles.panel,
             {
-              backgroundColor: colors.background,
+              backgroundColor: ground ? colors.ground : colors.background,
               paddingBottom: insets.bottom + spacing.md,
               transform: [{ translateY: pull }],
             },
           ]}
         >
-          <View style={styles.top} {...drag.panHandlers}>
-            <View
-              style={[styles.grabber, { backgroundColor: colors.border }]}
-            />
-            <Text variant="title">{title}</Text>
-            {description ? <Text tone="muted">{description}</Text> : null}
-          </View>
+          {header ? (
+            <>
+              {/* Keys in the header keep their touches: only the grabber drags. */}
+              <View style={styles.handle} {...drag.panHandlers}>
+                <View
+                  style={[styles.grabber, { backgroundColor: colors.border }]}
+                />
+              </View>
+              {header}
+            </>
+          ) : (
+            <View style={styles.top} {...drag.panHandlers}>
+              <View
+                style={[styles.grabber, { backgroundColor: colors.border }]}
+              />
+              <Text variant="title">{title}</Text>
+              {description ? <Text tone="muted">{description}</Text> : null}
+            </View>
+          )}
           {children}
         </Animated.View>
       </KeyboardAvoidingView>
@@ -185,6 +207,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.xl,
   },
   top: { gap: spacing.md },
+  // Taller than the grabber it holds, so a thumb can find it.
+  handle: { marginTop: -spacing.md, paddingTop: spacing.md },
   row: {
     flexDirection: "row",
     alignItems: "center",

@@ -34,7 +34,7 @@ export default function GroupScreen() {
   const leave = useLeaveGroup();
   const [confirming, setConfirming] = useState(false);
 
-  const back = <BackLink label="Your groups" />;
+  const back = <BackLink label="Home" />;
 
   if (groups.isPending) {
     return (
@@ -77,7 +77,7 @@ export default function GroupScreen() {
         <StatePanel
           title="You're not in this group"
           body="You may have left it, or it was removed by whoever ran it."
-          action={{ label: "Your groups", onPress: () => router.back() }}
+          action={{ label: "Back to home", onPress: () => router.back() }}
         />
       </Screen>
     );

@@ -96,7 +96,8 @@ export default function AppLayout() {
           <Stack.Screen name="teacher" />
         </Stack.Protected>
         <Stack.Protected guard={student}>
-          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="index" />
+          <Stack.Screen name="vivas" />
           {/* A viva is left with its own button, never by a stray swipe. */}
           <Stack.Screen name="viva" options={{ gestureEnabled: false }} />
           <Stack.Screen name="report/[id]" />

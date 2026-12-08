@@ -14,6 +14,7 @@ import { OrbMark } from "@/components/app/orb-mark";
 import { Button } from "@/components/ui/button";
 import { Notice, Skeleton, toast } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/fields";
+import { BackLink } from "@/components/ui/screen";
 import { ConfirmSheet, Sheet, SheetActions } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { reportPath } from "@/lib/auth/routes";
@@ -27,7 +28,6 @@ import {
   useHistory,
   useRenameViva,
 } from "@/lib/hooks/use-history";
-import { useTabBarSpace } from "@/components/app/tab-bar";
 import { useTheme } from "@/theme/theme";
 import { MIN_TOUCH_TARGET, radius, spacing } from "@/theme/tokens";
 
@@ -41,7 +41,6 @@ type Action = { kind: "menu" | "rename" | "delete"; row: VivaRow };
 export default function HistoryScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const barSpace = useTabBarSpace();
   const history = useHistory();
   const rename = useRenameViva();
   const remove = useDeleteViva();
@@ -85,6 +84,7 @@ export default function HistoryScreen() {
 
   const header = (
     <View style={styles.header}>
+      <BackLink label="Home" />
       <Text variant="display" accessibilityRole="header">
         Your vivas
       </Text>
@@ -168,13 +168,13 @@ export default function HistoryScreen() {
 
   return (
     <SafeAreaView
-      edges={["top"]}
+      edges={["top", "bottom"]}
       style={[styles.flex, { backgroundColor: colors.background }]}
     >
       <FlatList
         data={rows}
         keyExtractor={(row) => row.id}
-        contentContainerStyle={[styles.content, { paddingBottom: barSpace }]}
+        contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}
         ListEmptyComponent={empty}

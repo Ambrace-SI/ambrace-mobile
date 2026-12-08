@@ -4,7 +4,6 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AnimatedMark } from "@/components/brand/animated-mark";
-import { Mark } from "@/components/brand/mark";
 import { MarkLoader } from "@/components/brand/mark-loader";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { IconKey } from "@/components/ui/icon-key";
@@ -14,14 +13,21 @@ import { StartKey } from "@/components/ui/start-key";
 import { Surface } from "@/components/ui/surface";
 import { Text } from "@/components/ui/text";
 import { Row, Tray } from "@/components/ui/tray";
+import { Dial } from "@/features/home/dial";
+import { homeView } from "@/features/home/home-view";
+import { Island } from "@/features/home/selection-dock";
 import { SURFACE_LOOKS } from "@/theme/surfaces";
 import { useTheme } from "@/theme/theme";
 import { deviceTier, useTier, useTierStore } from "@/theme/tier";
-import { fonts, radius, spacing } from "@/theme/tokens";
+import { fonts, spacing } from "@/theme/tokens";
 
+/** The dock part-way through: a subject chosen, the chapter next. */
+const DOCK_KEYS = homeView({
+  subject: { id: "science", name: "Science" },
+  chapter: null,
+  topics: [],
+}).keys;
 const ICON_NAMES = Object.keys(ICON_PATHS) as IconName[];
-const DIAL = 232;
-const RING = 16;
 
 /**
  * Every look and primitive of UI v2 on one screen, for the test app only.
@@ -115,24 +121,9 @@ export default function Gallery() {
 
         <Section title="Dock">
           <View style={styles.dock}>
-            <Island
-              icon="science"
-              label="Subject"
-              value="Science"
-              state="chosen"
-            />
-            <Island
-              icon="auto_stories"
-              label="Chapter"
-              value="Choose"
-              state="next"
-            />
-            <Island
-              icon="adjust"
-              label="Topic"
-              value="After chapter"
-              state="locked"
-            />
+            {DOCK_KEYS.map((key) => (
+              <Island key={key.step} dockKey={key} />
+            ))}
           </View>
           <StartKey accessibilityLabel="Start viva" />
           <StartKey accessibilityLabel="Start, pick a chapter first" disabled />
@@ -240,71 +231,11 @@ function Toggle({
   );
 }
 
-/** The dial as Home will draw it: raised ring, sunken well, raised cap, the mark. */
-function Dial({ awake }: { awake: boolean }) {
-  return (
-    <Surface look="raised" radius="pill" style={styles.dial}>
-      <Surface look="sunken" radius="pill" style={styles.well}>
-        <Surface look="raisedCap" radius="pill" style={styles.cap}>
-          <Mark size={88} awake={awake} />
-        </Surface>
-      </Surface>
-    </Surface>
-  );
-}
-
 function Well({ icon }: { icon: IconName }) {
   return (
     <Surface look="sunkenSmall" radius="md" style={styles.iconWell}>
       <Icon name={icon} size={21} />
     </Surface>
-  );
-}
-
-function Island({
-  icon,
-  label,
-  value,
-  state,
-}: {
-  icon: IconName;
-  label: string;
-  value: string;
-  state: "chosen" | "next" | "locked";
-}) {
-  const { colors } = useTheme();
-  const quiet = state !== "chosen";
-  return (
-    <Keycap
-      accessibilityLabel={`${label}: ${value}`}
-      look="glass"
-      pressedLook="glassLocked"
-      lockedLook="glassLocked"
-      radius="island"
-      disabled={state === "locked"}
-      style={styles.island}
-    >
-      <View style={styles.islandHead}>
-        <Icon
-          name={icon}
-          size={16}
-          color={quiet ? colors.mutedForeground : colors.foreground}
-        />
-        <Text variant="label" tone="muted" style={styles.islandLabel}>
-          {label}
-        </Text>
-      </View>
-      <Text
-        numberOfLines={2}
-        tone={quiet ? "muted" : "default"}
-        style={[styles.islandValue, !quiet && styles.islandChosen]}
-      >
-        {value}
-      </Text>
-      {state === "next" ? (
-        <View style={[styles.nextDot, { backgroundColor: colors.ember }]} />
-      ) : null}
-    </Keycap>
   );
 }
 
@@ -335,29 +266,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-evenly",
   },
   dials: { alignItems: "center", gap: spacing.lg, paddingVertical: spacing.md },
-  dial: { width: DIAL, height: DIAL, padding: RING },
-  well: { flex: 1, padding: RING },
-  cap: { flex: 1, alignItems: "center", justifyContent: "center" },
   dock: { flexDirection: "row", gap: 10, marginBottom: spacing.xs },
-  island: {
-    flex: 1,
-    height: 84,
-    padding: 10,
-    alignItems: "stretch",
-    justifyContent: "space-between",
-  },
-  islandHead: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
-  islandLabel: { fontSize: 11, lineHeight: 14 },
-  islandValue: { fontSize: 13.5, lineHeight: 17 },
-  islandChosen: { fontFamily: fonts.bodySemiBold },
-  nextDot: {
-    position: "absolute",
-    top: 11,
-    right: 11,
-    width: 8,
-    height: 8,
-    borderRadius: radius.pill,
-  },
   iconWell: {
     width: 40,
     height: 40,

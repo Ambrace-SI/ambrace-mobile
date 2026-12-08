@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import {
   Pressable,
   type PressableProps,
   type StyleProp,
+  type View,
   type ViewStyle,
 } from "react-native";
 
@@ -16,6 +17,8 @@ export type KeycapProps = Omit<PressableProps, "style" | "children"> & {
   /** Every key has a spoken name; an icon alone says nothing. */
   accessibilityLabel: string;
   children: ReactNode;
+  /** The key itself, for moving a screen reader to it. */
+  ref?: Ref<ComponentRef<typeof View>>;
   /** The look at rest. */
   look?: SurfaceLook;
   /** The look while held, and while `selected`. */

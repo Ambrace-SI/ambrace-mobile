@@ -5,8 +5,8 @@ export const SIGN_UP_PATH = "/sign-up" as const;
 export const RESET_PASSWORD_PATH = "/reset-password" as const;
 export const ONBOARDING_PATH = "/onboarding" as const;
 export const VIVA_PATH = "/viva" as const;
-export const GROUPS_PATH = "/groups" as const;
-export const HISTORY_PATH = "/history" as const;
+export const HISTORY_PATH = "/vivas" as const;
+export const PROFILE_PATH = "/profile" as const;
 export const JOIN_PATH = "/join" as const;
 
 export function reportPath(sessionId: string): string {

@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { type Edge, SafeAreaView } from "react-native-safe-area-context";
 
-import { useTabBarSpace } from "@/components/app/tab-bar";
 import { useTheme } from "@/theme/theme";
 import { MIN_TOUCH_TARGET, spacing } from "@/theme/tokens";
 
@@ -23,8 +22,6 @@ type ScreenProps = {
   scroll?: boolean;
   edges?: Edge[];
   padded?: boolean;
-  /** A tab screen: leaves room for the floating bar at the bottom. */
-  tabs?: boolean;
 };
 
 /**
@@ -33,7 +30,7 @@ type ScreenProps = {
  * action.
  *
  * Keyboard avoidance pads rather than resizes: the "height" mode kept a stale
- * height after the keyboard closed and pushed the footer under the tab bar.
+ * height after the keyboard closed and pushed the footer off the screen.
  */
 export function Screen({
   children,
@@ -41,19 +38,12 @@ export function Screen({
   scroll = true,
   edges = ["top", "bottom"],
   padded = true,
-  tabs = false,
 }: ScreenProps) {
   const { colors } = useTheme();
-  const barSpace = useTabBarSpace();
-  const clear = tabs ? { paddingBottom: barSpace } : null;
   const body = scroll ? (
     <ScrollView
       style={styles.flex}
-      contentContainerStyle={[
-        styles.content,
-        padded && styles.padded,
-        !footer && clear,
-      ]}
+      contentContainerStyle={[styles.content, padded && styles.padded]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
@@ -70,7 +60,7 @@ export function Screen({
     >
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         {body}
-        {footer ? <View style={[styles.footer, clear]}>{footer}</View> : null}
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
