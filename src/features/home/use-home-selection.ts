@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { usePendingAssigned } from "@/lib/groups/use-groups";
 import { useVivaSetup } from "@/lib/hooks/use-viva-setup";
 import type { VivaLaunch } from "@/lib/viva/launch";
-import { useRecentChapters } from "@/lib/viva/recent-chapters";
 
 import { choiceOf, type HomeChoice } from "./home-view";
 
 /**
  * What Home is set to: the student's own subject, chapter and topics, or a
  * viva their teacher set. Picking one's own always puts the teacher's aside.
+ * Nothing is chosen to begin with.
  */
 export function useHomeSelection(classLevel: number) {
   const setup = useVivaSetup(classLevel);
@@ -20,29 +20,6 @@ export function useHomeSelection(classLevel: number) {
   const teacher =
     pending.find((assignment) => assignment.assignment_id === teacherId) ??
     null;
-
-  // The last subject is remembered on this phone, so a returning student
-  // starts one step in.
-  const recent = useRecentChapters((state) => state.recent);
-  const restored = useRef(false);
-  useEffect(() => {
-    void useRecentChapters.getState().load();
-  }, []);
-  const { catalog, subjects, select } = setup;
-  const hasSubject = Boolean(setup.subject);
-  useEffect(() => {
-    if (restored.current || catalog !== "ready") return;
-    const last = recent.find(
-      (entry) => entry.selection.class_level === classLevel,
-    );
-    if (!last) return;
-    restored.current = true;
-    if (
-      !hasSubject &&
-      subjects.some((subject) => subject.id === last.selection.subject_id)
-    )
-      select({ type: "subject", value: last.selection.subject_id });
-  }, [catalog, recent, classLevel, subjects, hasSubject, select]);
 
   const chosen = setup.chosen;
   const own: HomeChoice = {
@@ -76,6 +53,11 @@ export function useHomeSelection(classLevel: number) {
     launch,
     loadTeacher: (assignmentId: string) => setTeacherId(assignmentId),
     clearTeacher: () => setTeacherId(null),
+    /** Back to nothing chosen: no teacher's viva, no subject. */
+    reset: () => {
+      setTeacherId(null);
+      setup.select({ type: "subject", value: "" });
+    },
   };
 }
 

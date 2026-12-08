@@ -108,7 +108,9 @@ describe("PickerSheet", () => {
 
     await fireEvent.press(screen.getByText(chapter.name));
     await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
-  });
+    // The first test here also loads a whole class of the catalog, which is
+    // slow when every suite runs at once.
+  }, 20_000);
 
   it("goes back a step, and closes from the first one", async () => {
     const onClosed = jest.fn();

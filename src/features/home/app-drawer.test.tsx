@@ -96,6 +96,7 @@ async function show({ open = true, pending = [] as StudentAssignment[] } = {}) {
     next_cursor: null,
   });
   const onClose = jest.fn();
+  const onNew = jest.fn();
   const onTeacherViva = jest.fn();
   const { wrapper: Queries } = createQueryWrapper();
   await render(
@@ -109,6 +110,7 @@ async function show({ open = true, pending = [] as StudentAssignment[] } = {}) {
           menuKey={createRef<ComponentRef<typeof View>>()}
           profile={profile}
           pending={pending}
+          onNew={onNew}
           onTeacherViva={onTeacherViva}
         >
           <Text>Home</Text>
@@ -116,25 +118,42 @@ async function show({ open = true, pending = [] as StudentAssignment[] } = {}) {
       </ThemeProvider>
     </Queries>,
   );
-  return { onClose, onTeacherViva };
+  return { onClose, onNew, onTeacherViva };
 }
 
 afterEach(() => jest.clearAllMocks());
 
 describe("AppDrawer", () => {
-  it("shows who is signed in, their groups, and says when nothing is set", async () => {
+  it("shows who is signed in and their groups, with no teacher block when nothing is set", async () => {
     await show();
     expect(screen.getByText("Aarav")).toBeOnTheScreen();
     expect(screen.getByText("Class 8 · CBSE")).toBeOnTheScreen();
-    expect(screen.getByText("Nothing set right now")).toBeOnTheScreen();
+    expect(screen.queryByText("Set by teacher")).toBeNull();
     expect(await screen.findByText("8A Science")).toBeOnTheScreen();
+  });
+
+  it("starts afresh on Home from the New key", async () => {
+    const { onClose, onNew } = await show();
+    await fireEvent.press(screen.getByRole("button", { name: "New" }));
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("folds a list away from its title and brings it back", async () => {
+    await show();
+    await screen.findByText("8A Science");
+    const title = screen.getByRole("button", { name: "Your groups" });
+    await fireEvent.press(title);
+    expect(screen.queryByText("8A Science")).toBeNull();
+    expect(title).toBeCollapsed();
+    await fireEvent.press(title);
+    expect(screen.getByText("8A Science")).toBeOnTheScreen();
   });
 
   it("closes first, then opens the screen a row leads to", async () => {
     const { onClose } = await show();
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Join with a code" }),
-    );
+    await fireEvent.press(screen.getByRole("button", { name: "Join group" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith("/join");
 
@@ -146,6 +165,7 @@ describe("AppDrawer", () => {
 
   it("hands a teacher's viva to Home and closes", async () => {
     const { onClose, onTeacherViva } = await show({ pending: [setViva] });
+    expect(screen.getByText("Set by teacher")).toBeOnTheScreen();
     await fireEvent.press(screen.getByText("Friction"));
     expect(onTeacherViva).toHaveBeenCalledWith(setViva);
     expect(onClose).toHaveBeenCalledTimes(1);

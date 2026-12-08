@@ -22,8 +22,10 @@ const ICONS = [
   "close",
   "delete",
   "edit",
+  "edit_square",
   // The package files this one under its other name.
   "expand_more=keyboard_arrow_down",
+  "group_add",
   "groups",
   "help",
   "history",

@@ -12,7 +12,6 @@ import { Text } from "@/components/ui/text";
 import { VIVA_PATH } from "@/lib/auth/routes";
 import { useMe } from "@/lib/hooks/use-me";
 import { useVivaLaunch } from "@/lib/viva/launch";
-import { useRecentChapters } from "@/lib/viva/recent-chapters";
 import { useTheme } from "@/theme/theme";
 import { fonts, radius, spacing } from "@/theme/tokens";
 import type { Profile } from "@/types/profile";
@@ -90,8 +89,6 @@ function Home({
     if (!launch) return;
     useVivaLaunch.getState().setLastError(null);
     useVivaLaunch.getState().setLaunch(launch);
-    if (launch.kind === "practice")
-      useRecentChapters.getState().remember(launch.selection);
     router.push(VIVA_PATH);
   };
 
@@ -107,6 +104,7 @@ function Home({
       menuKey={menuKey}
       profile={profile}
       pending={pending}
+      onNew={home.reset}
       onTeacherViva={(assignment) => home.loadTeacher(assignment.assignment_id)}
     >
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.ground }]}>

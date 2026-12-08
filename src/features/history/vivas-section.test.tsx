@@ -78,9 +78,7 @@ describe("VivasSection", () => {
     list([viva("a")]);
     await show();
     await screen.findByText("Viva a");
-    const key = screen.getByRole("button", {
-      name: "Your vivas, Past vivas and their reports",
-    });
+    const key = screen.getByRole("button", { name: "All" });
     expect(key).toBeExpanded();
 
     await fireEvent.press(key);
