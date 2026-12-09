@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { View } from "react-native";
 
 import { AuthScreen } from "@/components/auth/auth-screen";
+import { GoogleButton, OrDivider } from "@/components/auth/google-button";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
@@ -23,6 +24,7 @@ import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
 import { configureAuth } from "@/lib/auth/client";
 import { describeAuthError } from "@/lib/auth/errors";
+import { continueWithGoogle } from "@/lib/auth/google";
 import { isPasswordAcceptable, looksLikeEmail } from "@/lib/auth/password";
 import { useAuthStore } from "@/lib/auth/session";
 import { useCooldown } from "@/lib/hooks/use-cooldown";
@@ -48,7 +50,17 @@ export default function SignUpScreen() {
   }>({});
   const [info, setInfo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [googlePending, setGooglePending] = useState(false);
   const cooldown = useCooldown(RESEND_COOLDOWN_SECONDS);
+
+  const google = async () => {
+    setErrors({});
+    setGooglePending(true);
+    const outcome = await continueWithGoogle("sign_up");
+    if (outcome.status === "signed-in") return;
+    setGooglePending(false);
+    if (outcome.status === "failed") setErrors({ form: outcome.message });
+  };
 
   const createAccount = async () => {
     const next: typeof errors = {};
@@ -189,6 +201,7 @@ export default function SignUpScreen() {
             label="Create account"
             busyLabel="Creating your account…"
             busy={pending}
+            disabled={googlePending}
             onPress={createAccount}
           />
           <View
@@ -207,6 +220,12 @@ export default function SignUpScreen() {
       }
     >
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
+      <GoogleButton
+        onPress={google}
+        pending={googlePending}
+        disabled={pending}
+      />
+      <OrDivider />
       <TextField
         label="Email"
         value={email}

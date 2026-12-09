@@ -23,6 +23,10 @@ To use a backend running on this PC, set `EXPO_PUBLIC_API_BASE_URL=http://localh
 
 Sound (echo, delay, Bluetooth) must be judged on a real phone, not the emulator.
 
+### Sign-in
+
+Email and password, or "Continue with Google". Google opens Cognito's sign-in page in a Chrome Custom Tab (Google refuses sign-in inside an app's own web view) and comes back to the app's scheme, `ambrace-dev://` in the test app and `ambrace://` in the store app. Those addresses are registered on the Cognito **mobile** app client, so `EXPO_PUBLIC_COGNITO_CLIENT_ID` is that client's id and `EXPO_PUBLIC_COGNITO_DOMAIN` is the Cognito sign-in host (see `.env.example`; the same three settings go in the EAS environments). Google sign-in needs a development or release build, not Expo Go. Signing out after Google also opens Cognito's sign-out page briefly; it ends Cognito's session but not the Google account in Chrome.
+
 ### Windows: keep the folder path short
 
 The Android native build fails on Windows when a generated file path passes 260 characters (`ninja: error: mkdir(...): No such file or directory`). Two ways out:

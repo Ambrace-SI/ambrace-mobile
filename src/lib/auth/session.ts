@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { forgetStudent } from "@/lib/analytics/identity";
 import { track } from "@/lib/analytics/events";
 
-import { configureAuth, getAccessToken } from "./client";
+import { configureAuth, forgetStoredTokens, getAccessToken } from "./client";
 
 export type AuthStatus = "checking" | "signedOut" | "signedIn";
 
@@ -57,7 +57,17 @@ export function watchAuthSession(): void {
  * Signs out of this phone. Local state is cleared even when the network call
  * fails: a student who asked to leave must not stay signed in.
  *
- * `forced` is a sign-out the student did not choose, which is not counted.
+ * After a Google sign-in the library also opens Cognito's sign-out page in a
+ * Custom Tab, which ends Cognito's own session. It cannot sign the student
+ * out of Google in Chrome: Google may still offer, or pick, that account
+ * next time. If the student closes that tab first the library keeps the
+ * tokens, so they are removed here regardless; Cognito's session then stays
+ * in Chrome until it expires, and the library's "signed in with Google" mark
+ * stays too, so the next sign-out on this phone opens that page once more
+ * (harmless: it ends the leftover session).
+ *
+ * `forced` is a sign-out the student did not choose: it is not counted, and
+ * no browser opens, because the server has already refused the session.
  * `deleted` counts it as the account being deleted rather than signed out.
  */
 export async function leaveAmbrace(
@@ -66,11 +76,14 @@ export async function leaveAmbrace(
   if (options.deleted) track("account_deleted");
   else if (!options.forced) track("signed_out");
   forgetStudent();
-  try {
-    configureAuth();
-    await signOut();
-  } catch {
-    // The stored tokens are removed before the network call; nothing to undo.
+  if (!options.forced) {
+    try {
+      configureAuth();
+      await signOut();
+    } catch {
+      // A failed network call or sign-out page; the tokens go below anyway.
+    }
   }
+  await forgetStoredTokens();
   useAuthStore.getState().setStatus("signedOut");
 }

@@ -55,6 +55,10 @@ const PROBLEMS: Record<string, AuthProblem> = {
     message: "You're already signed in.",
     action: "already-signed-in",
   },
+  // Google, or Cognito's page in between, returned an error to the app.
+  OAuthSignInException: {
+    message: "Google sign-in didn't finish. Please try again.",
+  },
   NetworkError: {
     message: "We can't reach Ambrace. Check your connection and try again.",
   },
@@ -89,4 +93,19 @@ export function describeAuthError(error: unknown): AuthProblem {
     return PROBLEMS.NetworkError;
   }
   return PROBLEMS[name] ?? UNKNOWN;
+}
+
+/**
+ * The student closed the Google tab (or pressed Back) before finishing. Not a
+ * failure to explain: they chose to stop, so the screen simply waits.
+ */
+export function isSignInCanceled(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    error.name === "OAuthSignInException" &&
+    "message" in error &&
+    error.message === "canceled"
+  );
 }

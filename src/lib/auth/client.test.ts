@@ -5,6 +5,7 @@
 const mockConfigure = jest.fn();
 const mockFetchAuthSession = jest.fn();
 const mockSetKeyValueStorage = jest.fn();
+const mockClearTokens = jest.fn();
 const mockStorage = { name: "the phone's keystore" };
 
 jest.mock("aws-amplify", () => ({
@@ -16,8 +17,10 @@ jest.mock("aws-amplify/auth", () => ({
 jest.mock("aws-amplify/auth/cognito", () => ({
   cognitoUserPoolsTokenProvider: {
     setKeyValueStorage: (...args: unknown[]) => mockSetKeyValueStorage(...args),
+    tokenOrchestrator: { clearTokens: () => mockClearTokens() },
   },
 }));
+jest.mock("@/lib/config/env", () => ({ readAppVariant: () => "dev" }));
 jest.mock("@/lib/storage/secure-key-value", () => ({
   createSecureKeyValue: () => mockStorage,
 }));
@@ -25,6 +28,7 @@ jest.mock("@/lib/storage/secure-key-value", () => ({
 const SETTINGS = {
   EXPO_PUBLIC_COGNITO_USER_POOL_ID: "ap-south-1_example",
   EXPO_PUBLIC_COGNITO_CLIENT_ID: "client123",
+  EXPO_PUBLIC_COGNITO_DOMAIN: "ambrace-dev.auth.ap-south-1.amazoncognito.com",
 };
 
 const originalEnv = { ...process.env };
@@ -41,6 +45,7 @@ beforeEach(() => {
   mockConfigure.mockReset();
   mockFetchAuthSession.mockReset();
   mockSetKeyValueStorage.mockReset();
+  mockClearTokens.mockReset();
 });
 afterEach(() => {
   process.env = { ...originalEnv };
@@ -103,10 +108,18 @@ describe("setting up the sign-in library on the phone", () => {
     configureAuth();
 
     expect(mockConfigure).toHaveBeenCalledTimes(1);
-    expect(mockConfigure.mock.calls[0][0].Auth.Cognito).toEqual({
+    expect(mockConfigure.mock.calls[0][0].Auth.Cognito).toMatchObject({
       userPoolId: "ap-south-1_example",
       userPoolClientId: "client123",
-      loginWith: { email: true },
+      loginWith: {
+        email: true,
+        oauth: {
+          domain: "ambrace-dev.auth.ap-south-1.amazoncognito.com",
+          redirectSignIn: ["ambrace-dev://"],
+          redirectSignOut: ["ambrace-dev://"],
+          providers: ["Google"],
+        },
+      },
     });
     expect(mockSetKeyValueStorage).toHaveBeenCalledTimes(1);
     expect(mockSetKeyValueStorage).toHaveBeenCalledWith(mockStorage);
@@ -120,5 +133,30 @@ describe("setting up the sign-in library on the phone", () => {
     expect(() => configureAuth()).toThrow(/EXPO_PUBLIC_COGNITO_CLIENT_ID/);
     expect(mockConfigure).not.toHaveBeenCalled();
     expect(mockSetKeyValueStorage).not.toHaveBeenCalled();
+  });
+});
+
+describe("forgetting the tokens without asking anyone", () => {
+  test("clears the stored tokens", async () => {
+    mockClearTokens.mockResolvedValue(undefined);
+    const { forgetStoredTokens } = freshClient();
+
+    await forgetStoredTokens();
+
+    expect(mockClearTokens).toHaveBeenCalledTimes(1);
+  });
+
+  test("never throws, even when the keystore cannot be reached", async () => {
+    mockClearTokens.mockRejectedValue(new Error("keystore locked"));
+    const { forgetStoredTokens } = freshClient();
+
+    await expect(forgetStoredTokens()).resolves.toBeUndefined();
+  });
+
+  test("never throws when sign-in is not configured", async () => {
+    const { forgetStoredTokens } = freshClient({});
+
+    await expect(forgetStoredTokens()).resolves.toBeUndefined();
+    expect(mockClearTokens).not.toHaveBeenCalled();
   });
 });
