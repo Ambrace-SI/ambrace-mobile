@@ -13,6 +13,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
+    "doctor": "expo-doctor",
     "icons": "node scripts/generate-icons.mjs && prettier --write src/components/ui/icon-paths.ts"
   },
   "engines": {
@@ -49,7 +50,7 @@
     "libphonenumber-js": "^1.13.18",
     "posthog-react-native": "^5.0.2",
     "react": "19.3.0",
-    "react-native": "^0.88.1",
+    "react-native": "0.88.2",
     "react-native-audio-api": "^1.0.2",
     "react-native-drawer-layout": "^4.2.14",
     "react-native-gesture-handler": "~3.3.0",
@@ -67,6 +68,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
+    "expo-doctor": "1.21.9",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.16",
     "prettier": "^3.10.2",

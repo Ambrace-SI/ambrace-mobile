@@ -53,5 +53,12 @@ jobs:
 
       # Catches dependency versions that do not match the Expo SDK and
       # config mistakes that would otherwise only surface in a cloud build.
+      # Offline on purpose: the expected versions then come from
+      # expo/bundledNativeModules.json in the locked `expo` package, not from
+      # Expo's live API, so the same commit always gives the same result.
+      # expo-doctor itself is pinned in devDependencies for the same reason.
+      # Run `npm run doctor` without EXPO_OFFLINE locally to see newer patches.
       - name: Expo doctor
-        run: npx expo-doctor
+        env:
+          EXPO_OFFLINE: "1"
+        run: npm run doctor
