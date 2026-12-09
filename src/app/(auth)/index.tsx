@@ -1,7 +1,7 @@
 import { signIn } from "aws-amplify/auth";
 import { Link, useRouter } from "expo-router";
-import { useRef, useState } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, View } from "react-native";
 
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { Button } from "@/components/ui/button";
@@ -15,10 +15,17 @@ import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
 import { configureAuth } from "@/lib/auth/client";
 import { authErrorName, describeAuthError } from "@/lib/auth/errors";
+import { useSignInNotice, type SignInNotice } from "@/lib/auth/notice";
 import { looksLikeEmail } from "@/lib/auth/password";
 import { useAuthStore } from "@/lib/auth/session";
 
 type Errors = { email?: string; password?: string; form?: string };
+
+const NOTICES: Record<SignInNotice, string> = {
+  "account-deleted": "Your account was deleted.",
+  "session-ended":
+    "Your session ended before your account could be deleted. Sign in again, then delete it from Profile.",
+};
 
 export default function SignInScreen() {
   const router = useRouter();
@@ -27,6 +34,13 @@ export default function SignInScreen() {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
+  // Shown once: read when the screen opens, then forgotten.
+  const [notice] = useState(() => useSignInNotice.getState().notice);
+  useEffect(() => {
+    if (!notice) return;
+    useSignInNotice.getState().setNotice(null);
+    AccessibilityInfo.announceForAccessibility(NOTICES[notice]);
+  }, [notice]);
 
   const confirmEmail = () =>
     router.push({
@@ -101,6 +115,7 @@ export default function SignInScreen() {
         </>
       }
     >
+      {notice && !errors.form ? <Notice>{NOTICES[notice]}</Notice> : null}
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
       <TextField
         label="Email"

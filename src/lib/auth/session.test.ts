@@ -175,6 +175,18 @@ describe("signing out", () => {
     expect(order).toEqual(["track", "forget"]);
   });
 
+  test("a deleted account is counted as deleted, not as signed out", async () => {
+    const { leaveAmbrace, useAuthStore } = freshSession();
+    useAuthStore.getState().setStatus("signedIn");
+
+    await leaveAmbrace({ deleted: true });
+
+    expect(mockTrack).toHaveBeenCalledWith("account_deleted");
+    expect(mockTrack).not.toHaveBeenCalledWith("signed_out");
+    expect(mockForgetStudent).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().status).toBe("signedOut");
+  });
+
   test("being signed out by an expired session is not counted as a choice", async () => {
     const { leaveAmbrace, useAuthStore } = freshSession();
     useAuthStore.getState().setStatus("signedIn");
