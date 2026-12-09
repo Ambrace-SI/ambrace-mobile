@@ -15,3 +15,13 @@ export async function saveProfile(profile: ProfileUpdate): Promise<Me> {
   const response = await api.put<Me>(ME_PATH, profile);
   return response.data;
 }
+
+/**
+ * Deletes the account and everything stored about it. The server also removes
+ * the sign-in account, so the phone never calls Amplify's deleteUser (a
+ * Google sign-in is not allowed to). Safe to repeat: a retry finishes the job.
+ * The client's 35-second timeout is longer than the server's 30-second limit.
+ */
+export async function deleteMe(): Promise<void> {
+  await api.delete(ME_PATH);
+}

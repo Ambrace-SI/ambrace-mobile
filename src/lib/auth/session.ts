@@ -56,11 +56,15 @@ export function watchAuthSession(): void {
 /**
  * Signs out of this phone. Local state is cleared even when the network call
  * fails: a student who asked to leave must not stay signed in.
+ *
+ * `forced` is a sign-out the student did not choose, which is not counted.
+ * `deleted` counts it as the account being deleted rather than signed out.
  */
 export async function leaveAmbrace(
-  options: { forced?: boolean } = {},
+  options: { forced?: boolean; deleted?: boolean } = {},
 ): Promise<void> {
-  if (!options.forced) track("signed_out");
+  if (options.deleted) track("account_deleted");
+  else if (!options.forced) track("signed_out");
   forgetStudent();
   try {
     configureAuth();

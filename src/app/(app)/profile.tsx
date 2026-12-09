@@ -1,4 +1,5 @@
 import * as Application from "expo-application";
+import { useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -19,6 +20,7 @@ import { httpStatus } from "@/lib/api/errors";
 import { changePassword } from "@/lib/auth/account";
 import { authErrorName } from "@/lib/auth/errors";
 import { isPasswordAcceptable } from "@/lib/auth/password";
+import { DELETE_ACCOUNT_PATH } from "@/lib/auth/routes";
 import { leaveAmbrace } from "@/lib/auth/session";
 import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
 import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
@@ -89,6 +91,7 @@ const THEMES: { value: ThemePreference; label: string; detail: string }[] = [
 /** The student's own details, how the app looks, and the way out. */
 export default function ProfileScreen() {
   const { colors, preference, setPreference } = useTheme();
+  const router = useRouter();
   const { data: me } = useMe();
   const account = useSignInAccount();
   const [editing, setEditing] = useState<Field | null>(null);
@@ -221,6 +224,16 @@ export default function ProfileScreen() {
           leading={<Icon name="logout" size={20} color={colors.destructive} />}
           onPress={() => setConfirmingSignOut(true)}
           style={styles.signOut}
+        />
+
+        {/* Last, and apart from Sign out: the one step that cannot be undone. */}
+        <OptionKey
+          title="Delete account"
+          subtitle="Deletes your account and everything in it, for good."
+          look="flat"
+          leading={<Icon name="delete" size={20} color={colors.destructive} />}
+          onPress={() => router.push(DELETE_ACCOUNT_PATH)}
+          style={styles.deleteAccount}
         />
 
         <Text variant="small" tone="muted" center>
@@ -522,6 +535,7 @@ const styles = StyleSheet.create({
   initial: { fontFamily: fonts.heading, fontSize: 24, lineHeight: 30 },
   point: { width: 8, height: 8, borderRadius: radius.pill },
   signOut: { minHeight: 52, marginTop: spacing.sm },
+  deleteAccount: { minHeight: 52 },
   whoText: { flex: 1, gap: 2 },
   avatar: {
     width: 64,
