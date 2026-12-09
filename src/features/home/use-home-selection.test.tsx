@@ -2,7 +2,6 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import * as groupsApi from "@/lib/groups/api";
 import { ASSIGNED_KEY } from "@/lib/groups/use-groups";
-import { useRecentChapters } from "@/lib/viva/recent-chapters";
 import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 import type { StudentAssignment } from "@/types/assignments";
 
@@ -49,7 +48,6 @@ async function ready(assigned: StudentAssignment[] = []) {
   return { ...hook, client };
 }
 
-beforeEach(() => useRecentChapters.setState({ recent: [] }));
 afterEach(() => jest.clearAllMocks());
 
 describe("what Home is set to", () => {
@@ -112,44 +110,20 @@ describe("what Home is set to", () => {
     expect(result.current.launch).toBeNull();
   });
 
-  test("the last subject used on this phone is chosen again", async () => {
-    api.listAssigned.mockResolvedValue([]);
-    const { wrapper } = createQueryWrapper();
-    const first = await renderHook(() => useHomeSelection(8), { wrapper });
-    await waitFor(() =>
-      expect(first.result.current.setup.catalog).toBe("ready"),
-    );
-    const subject = first.result.current.setup.subjects[1];
-    const chapter = subject.chapters[0];
-    await first.unmount();
+  test("nothing is chosen to begin with, and reset returns there", async () => {
+    const { result } = await ready([setViva]);
+    expect(result.current.choice.subject).toBeNull();
 
-    useRecentChapters.setState({
-      recent: [
-        {
-          usedAt: "2026-12-01T10:00:00Z",
-          selection: {
-            catalog_id: "ncert-cbse",
-            catalog_version: "v1",
-            class_level: 8,
-            subject_id: subject.id,
-            subject_name: subject.name,
-            chapters: [{ id: chapter.id, name: chapter.name, topics: [] }],
-          },
-        },
-      ],
-    });
-    // Reading storage must not wipe what the test put in the store.
-    jest
-      .spyOn(useRecentChapters.getState(), "load")
-      .mockResolvedValue(undefined);
-
-    const { result } = await renderHook(() => useHomeSelection(8), {
-      wrapper,
-    });
-    await waitFor(() =>
-      expect(result.current.choice.subject?.id).toBe(subject.id),
+    const subject = result.current.setup.subjects[0];
+    await act(() =>
+      result.current.setup.select({ type: "subject", value: subject.id }),
     );
-    // Only the subject is remembered: the chapter is chosen fresh each time.
-    expect(result.current.choice.chapter).toBeNull();
+    expect(result.current.choice.subject?.id).toBe(subject.id);
+
+    await act(() => result.current.loadTeacher("a1"));
+    await act(() => result.current.reset());
+    expect(result.current.teacher).toBeNull();
+    expect(result.current.choice.subject).toBeNull();
+    expect(result.current.launch).toBeNull();
   });
 });

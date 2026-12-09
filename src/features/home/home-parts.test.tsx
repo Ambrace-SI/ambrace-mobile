@@ -29,7 +29,7 @@ jest.mock("expo-haptics", () => ({
 }));
 
 describe("SelectionDock", () => {
-  it("opens only the keys that are unlocked, and Start waits for a chapter", async () => {
+  it("opens only the keys that are unlocked, and Start still answers before a chapter", async () => {
     const onKey = jest.fn();
     const onStart = jest.fn();
     const view = homeView({
@@ -60,17 +60,24 @@ describe("SelectionDock", () => {
     expect(
       screen.getByRole("button", { name: "Topic: After chapter" }),
     ).toBeDisabled();
+    // Asleep, but pressable: Home opens the missing step from it.
     const start = screen.getByRole("button", {
-      name: "Start, pick a chapter first",
+      name: "Start, opens the chapters first",
     });
-    expect(start).toBeDisabled();
+    expect(start).toBeEnabled();
     await fireEvent.press(start);
-    expect(onStart).not.toHaveBeenCalled();
+    expect(onStart).toHaveBeenCalledTimes(1);
   });
 });
 
 /** The picker over a real selection, as Home wires it. */
-function Picker({ onClosed }: { onClosed: () => void }) {
+function Picker({
+  onClosed,
+  onStart = () => {},
+}: {
+  onClosed: () => void;
+  onStart?: () => void;
+}) {
   const setup = useVivaSetup(8);
   const [step, setStep] = useState<Step | null>("subject");
   if (setup.catalog !== "ready") return null;
@@ -84,13 +91,14 @@ function Picker({ onClosed }: { onClosed: () => void }) {
           setStep(null);
           onClosed();
         }}
+        onStart={onStart}
       />
     </ThemeProvider>
   );
 }
 
 describe("PickerSheet", () => {
-  it("leads from a subject to its chapters, and a chapter closes it", async () => {
+  it("leads from a subject to its chapters, then its topics, and starts from there", async () => {
     // The same catalog the picker reads, to know what it should offer.
     const catalog = await renderHook(() => useVivaSetup(8));
     await waitFor(() => expect(catalog.result.current.catalog).toBe("ready"));
@@ -98,7 +106,8 @@ describe("PickerSheet", () => {
     const chapter = subject.chapters[0];
 
     const onClosed = jest.fn();
-    await render(<Picker onClosed={onClosed} />);
+    const onStart = jest.fn();
+    await render(<Picker onClosed={onClosed} onStart={onStart} />);
     await screen.findByText("Pick a subject");
     expect(screen.getByRole("tab", { name: "Chapter" })).toBeDisabled();
 
@@ -107,8 +116,15 @@ describe("PickerSheet", () => {
     expect(screen.getByText("2 of 3")).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByText(chapter.name));
-    await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
-  });
+    await screen.findByText("What should it cover?");
+    expect(screen.getByText("3 of 3")).toBeOnTheScreen();
+    expect(onClosed).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Start viva" }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    // The first test here also loads a whole class of the catalog, which is
+    // slow when every suite runs at once.
+  }, 20_000);
 
   it("goes back a step, and closes from the first one", async () => {
     const onClosed = jest.fn();

@@ -51,7 +51,7 @@ const FIELDS: Record<Field, { label: string; title: string; hint: string }> = {
   name: {
     label: "Name",
     title: "Change your name",
-    hint: "Your examiner will greet you by this name.",
+    hint: "Ambrace will greet you by this name.",
   },
   phone: {
     label: "WhatsApp / phone number",
@@ -123,7 +123,7 @@ export default function ProfileScreen() {
         </View>
 
         {profile ? (
-          <Group title="Profile" detail="What your examiner knows about you.">
+          <Group title="Profile" detail="What Ambrace knows about you.">
             <Row
               label="Name"
               value={profile.name}

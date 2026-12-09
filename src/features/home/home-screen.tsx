@@ -12,7 +12,6 @@ import { Text } from "@/components/ui/text";
 import { VIVA_PATH } from "@/lib/auth/routes";
 import { useMe } from "@/lib/hooks/use-me";
 import { useVivaLaunch } from "@/lib/viva/launch";
-import { useRecentChapters } from "@/lib/viva/recent-chapters";
 import { useTheme } from "@/theme/theme";
 import { fonts, radius, spacing } from "@/theme/tokens";
 import type { Profile } from "@/types/profile";
@@ -85,13 +84,17 @@ function Home({
     setStep(reachable ? wanted : "subject");
   };
 
+  // Start with nothing ready opens the picker where the choice is missing,
+  // so the key never just sits there unanswered.
   const start = () => {
     const { launch } = home;
-    if (!launch) return;
+    if (!launch) {
+      openStep(setup.subject ? "chapter" : "subject");
+      return;
+    }
+    setStep(null);
     useVivaLaunch.getState().setLastError(null);
     useVivaLaunch.getState().setLaunch(launch);
-    if (launch.kind === "practice")
-      useRecentChapters.getState().remember(launch.selection);
     router.push(VIVA_PATH);
   };
 
@@ -107,6 +110,7 @@ function Home({
       menuKey={menuKey}
       profile={profile}
       pending={pending}
+      onNew={home.reset}
       onTeacherViva={(assignment) => home.loadTeacher(assignment.assignment_id)}
     >
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.ground }]}>
@@ -130,7 +134,7 @@ function Home({
             ) : null}
           </View>
           <Keycap
-            accessibilityLabel={`Examiner language: ${CURRENT_LANGUAGE.label}`}
+            accessibilityLabel={`Ambrace speaks: ${CURRENT_LANGUAGE.label}`}
             onPress={() => setLanguageOpen(true)}
             style={styles.language}
           >
@@ -191,15 +195,17 @@ function Home({
             >
               {view.title}
             </Text>
-            <Text
-              tone="muted"
-              center
-              numberOfLines={2}
-              maxFontSizeMultiplier={MAX_TEXT_SCALE}
-              style={styles.detail}
-            >
-              {view.detail}
-            </Text>
+            {view.detail ? (
+              <Text
+                tone="muted"
+                center
+                numberOfLines={2}
+                maxFontSizeMultiplier={MAX_TEXT_SCALE}
+                style={styles.detail}
+              >
+                {view.detail}
+              </Text>
+            ) : null}
           </View>
           {teacher ? (
             <Keycap
@@ -257,6 +263,7 @@ function Home({
         step={step}
         onStep={setStep}
         onClose={() => setStep(null)}
+        onStart={start}
       />
       <LanguageMenu
         visible={languageOpen}

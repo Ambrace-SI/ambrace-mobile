@@ -10,8 +10,10 @@ import { Text } from "./text";
 
 export type StartKeyProps = Omit<PressableProps, "style" | "children"> & {
   label?: string;
-  /** What a screen reader says, e.g. "Start, pick a chapter first". */
+  /** What a screen reader says, e.g. "Start, opens the chapters first". */
   accessibilityLabel: string;
+  /** Looks switched off but still answers a press, e.g. to ask for a choice. */
+  asleep?: boolean;
 };
 
 /**
@@ -21,12 +23,13 @@ export type StartKeyProps = Omit<PressableProps, "style" | "children"> & {
 export function StartKey({
   label = "Start",
   disabled,
+  asleep = false,
   onPress,
   ...rest
 }: StartKeyProps) {
   const { scheme, colors } = useTheme();
   const tier = useTier();
-  const off = Boolean(disabled);
+  const off = Boolean(disabled) || asleep;
   const gloss = off
     ? scheme === "dark"
       ? KEY_GLOSS.offDark
@@ -36,8 +39,8 @@ export function StartKey({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: off }}
-      disabled={off}
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
       {...rest}
       onPress={(event) => {
         tapHaptic();

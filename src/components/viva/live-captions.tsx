@@ -25,7 +25,7 @@ export function LiveCaptions({
   if (lines.length === 0) {
     return (
       <Text variant="small" tone="muted" center>
-        What you and your examiner say will appear here.
+        What you and Ambrace say will appear here.
       </Text>
     );
   }
@@ -55,7 +55,7 @@ export function LiveCaptions({
         return (
           <View key={entry.id} style={styles.line}>
             <Text variant="label" tone={student ? "ember" : "muted"}>
-              {student ? "You" : "Examiner"}
+              {student ? "You" : "Ambrace"}
             </Text>
             <Text tone={student ? "default" : "muted"} style={styles.words}>
               {entry.text}

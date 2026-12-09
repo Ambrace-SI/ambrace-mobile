@@ -9,7 +9,7 @@ import { useTheme } from "@/theme/theme";
 import { spacing } from "@/theme/tokens";
 
 /**
- * The languages an examiner can speak. Only English is ready; the others are
+ * The languages Ambrace can speak. Only English is ready; the others are
  * shown so a student knows they are coming, and cannot be chosen yet.
  */
 export const LANGUAGES = [
@@ -69,7 +69,7 @@ export function LanguageMenu({
           accessibilityRole="header"
           style={styles.heading}
         >
-          Your examiner speaks
+          Ambrace speaks
         </Text>
         {LANGUAGES.map((language) => (
           <OptionKey

@@ -106,14 +106,12 @@ export function homeView({ subject, chapter, topics }: HomeChoice): HomeView {
   }
   return {
     ready,
-    title: subject ? "Now pick a chapter" : "What do you want to talk through?",
-    detail: subject
-      ? `${subject.name} is set. Choose a chapter from the keys below.`
-      : "Choose a subject and a chapter with the keys below. Topic is optional.",
+    title: subject ? "Now choose a chapter" : "Choose a subject and chapter",
+    detail: subject ? subject.name : "",
     keys,
     startLabel: subject
-      ? "Start, pick a chapter first"
-      : "Start, pick a subject first",
+      ? "Start, opens the chapters first"
+      : "Start, opens the subjects first",
   };
 }
 

@@ -63,10 +63,10 @@ export function liveMoment(snapshot: LiveSnapshot): LiveMoment {
 
 /** The words under the orbit. Short, present tense, no jargon. */
 export const MOMENT_LABELS: Record<LiveMoment, string> = {
-  connecting: "Connecting",
-  speaking: "Your examiner is speaking",
-  listening: "Listening",
-  thinking: "Thinking",
+  connecting: "Ambrace is getting ready",
+  speaking: "Ambrace is speaking",
+  listening: "Ambrace is listening",
+  thinking: "Ambrace is thinking",
   muted: "You are muted",
   reconnecting: "Reconnecting",
   concluding: "Preparing your report",

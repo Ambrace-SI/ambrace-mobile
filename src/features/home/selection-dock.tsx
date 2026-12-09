@@ -67,7 +67,8 @@ export function Island({
 
 /**
  * The bottom of Home, under the thumb: Subject, Chapter and Topic unlock in
- * order, and the Start key wakes once a chapter is chosen.
+ * order, and the Start key wakes once a chapter is chosen. Pressed before
+ * then, it opens the step still missing.
  */
 export function SelectionDock({
   keys,
@@ -95,7 +96,7 @@ export function SelectionDock({
       </View>
       <StartKey
         accessibilityLabel={startLabel}
-        disabled={!canStart}
+        asleep={!canStart}
         onPress={onStart}
       />
     </View>
