@@ -111,6 +111,28 @@ describe("when the server deletes the account", () => {
     expect(mockLeaveAmbrace).toHaveBeenCalledTimes(1);
   });
 
+  test("the next account signed in on the same phone sends its own deletion", async () => {
+    // One module for both: signing out does not restart the app.
+    const { account } = load();
+
+    await expect(account.deleteAccount()).resolves.toBe("deleted");
+    await expect(account.deleteAccount()).resolves.toBe("deleted");
+
+    expect(mockDeleteMe).toHaveBeenCalledTimes(2);
+    expect(mockLeaveAmbrace).toHaveBeenCalledTimes(2);
+  });
+
+  test("an account that only had to sign in again can delete afterwards", async () => {
+    mockDeleteMe.mockRejectedValueOnce(failure(401));
+    mockFetchAuthSession.mockRejectedValueOnce(new Error("refresh revoked"));
+    const { account } = load();
+
+    await expect(account.deleteAccount()).resolves.toBe("session-ended");
+    await expect(account.deleteAccount()).resolves.toBe("deleted");
+
+    expect(mockDeleteMe).toHaveBeenCalledTimes(2);
+  });
+
   test("finishing a deletion the server already marked is not counted again", async () => {
     const { account, notice } = load();
 

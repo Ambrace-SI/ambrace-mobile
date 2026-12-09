@@ -43,9 +43,10 @@ let running: Promise<DeletionOutcome> | null = null;
 export function deleteAccount({
   resuming = false,
 }: { resuming?: boolean } = {}): Promise<DeletionOutcome> {
-  running ??= run(resuming).catch((error: unknown) => {
+  // Forgotten once it ends, however it ends: signing out does not restart the
+  // app, so the next person to sign in on this phone needs a fresh one.
+  running ??= run(resuming).finally(() => {
     running = null;
-    throw error;
   });
   return running;
 }
