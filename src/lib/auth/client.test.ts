@@ -185,4 +185,45 @@ describe("removing whoever is signed in on this phone", () => {
 
     expect(mockClearTokens).toHaveBeenCalledTimes(1);
   });
+
+  /** The plain app storage the fresh client is using. */
+  function appStorage() {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const loaded = require("@react-native-async-storage/async-storage");
+    return (loaded.default ?? loaded) as {
+      getItem: jest.Mock;
+      setItem: jest.Mock;
+    };
+  }
+
+  test("a sign-out cut short by the app being closed is finished at the next launch", async () => {
+    mockSignOut.mockReturnValueOnce(new Promise(() => undefined));
+    const { removeStoredSession, finishRemovingStoredSession } = freshClient();
+    // Never finishes: the app was closed while it was signing out.
+    void removeStoredSession();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mockClearTokens).not.toHaveBeenCalled();
+
+    await finishRemovingStoredSession();
+
+    expect(mockClearTokens).toHaveBeenCalledTimes(1);
+  });
+
+  test("if it cannot be told whether a removal is unfinished, the launch does not pass for clean", async () => {
+    const { finishRemovingStoredSession } = freshClient();
+    appStorage().getItem.mockRejectedValueOnce(new Error("storage"));
+
+    await expect(finishRemovingStoredSession()).rejects.toThrow("storage");
+  });
+
+  test("the removal goes ahead, and still reports a failure, when it cannot be noted", async () => {
+    const { removeStoredSession } = freshClient();
+    appStorage().setItem.mockRejectedValue(new Error("disk full"));
+
+    await expect(removeStoredSession()).resolves.toBeUndefined();
+    expect(mockClearTokens).toHaveBeenCalledTimes(1);
+
+    mockClearTokens.mockRejectedValue(new Error("keystore"));
+    await expect(removeStoredSession()).rejects.toThrow("keystore");
+  });
 });

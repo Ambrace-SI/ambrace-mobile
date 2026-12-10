@@ -125,7 +125,7 @@ describe("at launch", () => {
     expect(useAuthStore.getState().status).toBe("signedOut");
   });
 
-  test("the student who left is not signed back in when their tokens still cannot be removed", async () => {
+  test("the student who left is not signed back in when their tokens still cannot be removed, or the note cannot be read", async () => {
     mockFinishRemovingStoredSession.mockRejectedValue(new Error("keystore"));
     mockGetAccessToken.mockResolvedValue("their-old-token");
     const { useAuthStore, watchAuthSession } = freshSession();

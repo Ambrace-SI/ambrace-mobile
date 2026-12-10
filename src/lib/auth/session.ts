@@ -53,8 +53,9 @@ export function watchAuthSession(): void {
     }
   });
 
-  // A sign-out whose tokens could not be removed is finished first; if they
-  // still cannot be, they are not read: whoever left stays signed out.
+  // A sign-out that did not finish removing its tokens is finished first. If
+  // it cannot be, or it cannot be told whether one is unfinished, the tokens
+  // are not read: whoever left stays signed out.
   const storedToken = finishRemovingStoredSession().then(
     getAccessToken,
     () => null,
