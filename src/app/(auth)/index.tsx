@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
 
 import { AuthScreen } from "@/components/auth/auth-screen";
+import { GoogleButton, OrDivider } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import {
@@ -13,8 +14,11 @@ import {
 } from "@/components/ui/fields";
 import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
-import { configureAuth } from "@/lib/auth/client";
+import { runAuthAction, useAuthAction } from "@/lib/auth/auth-action";
+import { removeStoredSession } from "@/lib/auth/client";
 import { authErrorName, describeAuthError } from "@/lib/auth/errors";
+import { continueWithGoogle } from "@/lib/auth/google";
+import { canUseGoogleSheet } from "@/lib/auth/google-native";
 import { useSignInNotice, type SignInNotice } from "@/lib/auth/notice";
 import { looksLikeEmail } from "@/lib/auth/password";
 import { useAuthStore } from "@/lib/auth/session";
@@ -33,7 +37,7 @@ export default function SignInScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
-  const [pending, setPending] = useState(false);
+  const running = useAuthAction((state) => state.running);
   // Shown once: read when the screen opens, then forgotten.
   const [notice] = useState(() => useSignInNotice.getState().notice);
   useEffect(() => {
@@ -48,7 +52,16 @@ export default function SignInScreen() {
       params: { step: "confirm", email: email.trim() },
     });
 
-  const submit = async () => {
+  const google = () =>
+    runAuthAction("google", async () => {
+      setErrors({});
+      const outcome = await continueWithGoogle("sign_in");
+      if (outcome.status === "failed") setErrors({ form: outcome.message });
+    });
+
+  const submit = () => runAuthAction("password", signInWithPassword);
+
+  const signInWithPassword = async () => {
     const next: Errors = {};
     if (!looksLikeEmail(email))
       next.email = "Enter your email address, like name@example.com.";
@@ -56,9 +69,10 @@ export default function SignInScreen() {
     setErrors(next);
     if (next.email || next.password) return;
 
-    setPending(true);
     try {
-      configureAuth();
+      // Tokens left on this phone by someone else must not become this
+      // sign-in: start from nobody, or not at all.
+      await removeStoredSession();
       const result = await signIn({ username: email.trim(), password });
       if (result.isSignedIn) {
         track("signed_in", { method: "password" });
@@ -72,9 +86,7 @@ export default function SignInScreen() {
       }
     } catch (error) {
       const problem = describeAuthError(error);
-      if (problem.action === "already-signed-in") {
-        useAuthStore.getState().setStatus("signedIn");
-      } else if (problem.action === "confirm-email") {
+      if (problem.action === "confirm-email") {
         confirmEmail();
       } else {
         track("sign_in_failed", {
@@ -83,8 +95,6 @@ export default function SignInScreen() {
         });
         setErrors({ form: problem.message });
       }
-    } finally {
-      setPending(false);
     }
   };
 
@@ -97,7 +107,8 @@ export default function SignInScreen() {
           <Button
             label="Sign in"
             busyLabel="Signing in…"
-            busy={pending}
+            busy={running === "password"}
+            disabled={running === "google"}
             onPress={submit}
           />
           <View
@@ -117,6 +128,16 @@ export default function SignInScreen() {
     >
       {notice && !errors.form ? <Notice>{NOTICES[notice]}</Notice> : null}
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
+      {canUseGoogleSheet() ? (
+        <>
+          <GoogleButton
+            onPress={google}
+            pending={running === "google"}
+            disabled={running === "password"}
+          />
+          <OrDivider />
+        </>
+      ) : null}
       <TextField
         label="Email"
         value={email}

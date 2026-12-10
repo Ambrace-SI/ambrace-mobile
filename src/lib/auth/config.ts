@@ -2,8 +2,8 @@ import type { ResourcesConfig } from "aws-amplify";
 
 /**
  * Where sign-in lives. These are public identifiers, not secrets: the Cognito
- * app client has no secret. The app reuses the web app's client, because the
- * backend only accepts access tokens issued to that one client.
+ * app client has no secret. The app has its own client (the `mobile` one) on
+ * the web app's user pool; the backend accepts access tokens from both.
  */
 export type AuthEnvironment = {
   userPoolId: string;
@@ -41,8 +41,8 @@ export function missingAuthSettings(
  * Fails loudly when a setting is missing: a sign-in screen that silently does
  * nothing is far harder to diagnose than an error naming the variable.
  *
- * Email and password only. Google sign-in needs the app's own redirect
- * address registered on the Cognito client, which is a backend change.
+ * No hosted pages or redirect addresses: the app never opens a browser.
+ * Google sign-in goes through Cognito's custom flow (google.ts).
  */
 export function buildAuthConfig(
   environment: Partial<AuthEnvironment>,

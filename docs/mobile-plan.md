@@ -55,7 +55,7 @@ data/curriculum/     NCERT / CBSE catalogs (copied from the webapp)
 | Navigation      | Expo Router                                                                               | File-based, same mental model as the Next.js App Router.                                                                                                                |
 | Server state    | TanStack Query + axios                                                                    | Same as webapp; the axios error handling ports directly.                                                                                                                |
 | Client state    | Zustand                                                                                   | Same as webapp.                                                                                                                                                         |
-| Auth            | `aws-amplify` v6 + `@aws-amplify/react-native` + `@aws-amplify/rtn-web-browser`           | Same Cognito pools and the same access-token contract with the backend.                                                                                                 |
+| Auth            | `aws-amplify` v6 + `@aws-amplify/react-native`                                            | Same Cognito pools and the same access-token contract with the backend.                                                                                                 |
 | Audio           | `react-native-audio-api` (Software Mansion)                                               | Mirrors the browser audio API the webapp uses, has system echo cancellation and an official full-duplex voice guide. Second choice: `@speechmatics/expo-two-way-audio`. |
 | Styling         | Typed brand tokens + `StyleSheet`, small in-house component set                           | NativeWind v5 (Tailwind v4) is still a release candidate; v4 needs Tailwind v3. Revisit when v5 is stable.                                                              |
 | Animation       | `react-native-reanimated`                                                                 | Waveform, timer, transitions on the UI thread.                                                                                                                          |
@@ -95,7 +95,7 @@ The webapp records and plays audio with browser AudioWorklets. React Native has 
 ## 6. Sign-in
 
 - Email + password through Amplify, same flows as the webapp.
-- Google through the system browser tab with PKCE and the redirect `ambrace://auth/callback`. Never in an embedded web view; Google blocks it.
+- Google through Android's own account sheet (Credential Manager) and Cognito's custom sign-in; no browser opens (AMBRACE-119, see the README). Never in an embedded web view; Google blocks it.
 - **iOS, later:** Apple's guideline 4.8 very likely requires Sign in with Apple next to Google. Cognito supports Apple as an identity provider at no cost. Not needed for the Android launch.
 - Tokens go in encrypted device storage (Keychain / Keystore via `expo-secure-store`) through Amplify's custom storage hook. iOS has rejected single values above about 2 KB, so the adapter splits long values; covered by a test with real-size tokens.
 - The app only ever sends the **access token** to the backend, as today.
@@ -104,7 +104,7 @@ The webapp records and plays audio with browser AudioWorklets. React Native has 
 
 Small, all in `ambrace-backend`, and **deferred**: the app is built first against the backend as it is on `master` (see [build-plan.md](build-plan.md)).
 
-1. `infra/app/cognito.tf`: **reuse the existing web app client** (decided 2026-12-05; no separate mobile client). Raise `refresh_token_validity` from 30 to 180 days, which also applies to the web, and add the app's redirect addresses (`ambrace://auth/callback`, `ambrace://auth/signout`; dev variant `ambrace-dev://…`) to `auth_callback_urls` / `auth_logout_urls`. Same user pool, so accounts and data are shared with the web. Needs the `security-auditor` pass. Until this lands the app signs in with email and password only; Google sign-in follows.
+1. _Superseded by AMBRACE-112 and AMBRACE-119: the app has its own `mobile` client with no redirect addresses; see the README._ `infra/app/cognito.tf`: **reuse the existing web app client** (decided 2026-12-05; no separate mobile client). Raise `refresh_token_validity` from 30 to 180 days, which also applies to the web, and add the app's redirect addresses (`ambrace://auth/callback`, `ambrace://auth/signout`; dev variant `ambrace-dev://…`) to `auth_callback_urls` / `auth_logout_urls`. Same user pool, so accounts and data are shared with the web. Needs the `security-auditor` pass. Until this lands the app signs in with email and password only; Google sign-in follows.
 2. Account deletion endpoint, if one does not exist yet. Both stores require deletion from inside the app.
 3. Later: a minimum-supported-version value the app checks at start, so very old builds can be asked to update.
 

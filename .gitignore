@@ -47,3 +47,6 @@ coverage/
 
 # local env files
 .env
+
+# Build output of the app's own native modules
+modules/*/android/build/

@@ -107,7 +107,7 @@ If step 3 fails on the cheap phone with the first audio library, the second libr
 Decided 2026-12-05: reuse the existing web app client; no separate mobile client.
 
 - `infra/app/cognito.tf`: raise `refresh_token_validity` from 30 to 180 days. This applies to the web as well, since the client is shared.
-- Add the app's sign-in and sign-out redirect addresses (`ambrace://…`, `ambrace-dev://…`) to `auth_callback_urls` / `auth_logout_urls`. Only after this can **Google sign-in** be added to the app; until then the app offers email and password only.
+- _Superseded by AMBRACE-119: Google sign-in uses Android's account sheet and needs no redirect addresses; see the README._ Add the app's sign-in and sign-out redirect addresses (`ambrace://…`, `ambrace-dev://…`) to `auth_callback_urls` / `auth_logout_urls`. Only after this can **Google sign-in** be added to the app; until then the app offers email and password only.
 - Account deletion endpoint, if missing (Play requires deletion from inside the app).
 - Optional: a minimum-supported-version value the app checks at start.
 

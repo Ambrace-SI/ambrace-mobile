@@ -10,7 +10,7 @@
 export type AuthProblem = {
   message: string;
   /** What the screen should do about it, beyond showing the message. */
-  action?: "confirm-email" | "go-to-sign-in" | "already-signed-in";
+  action?: "confirm-email" | "go-to-sign-in";
 };
 
 const PROBLEMS: Record<string, AuthProblem> = {
@@ -50,10 +50,6 @@ const PROBLEMS: Record<string, AuthProblem> = {
   },
   CodeDeliveryFailureException: {
     message: "We couldn't send the email. Check the address and try again.",
-  },
-  UserAlreadyAuthenticatedException: {
-    message: "You're already signed in.",
-    action: "already-signed-in",
   },
   NetworkError: {
     message: "We can't reach Ambrace. Check your connection and try again.",

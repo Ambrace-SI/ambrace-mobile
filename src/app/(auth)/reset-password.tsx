@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/fields";
 import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
-import { configureAuth } from "@/lib/auth/client";
+import { runAuthAction, useAuthAction } from "@/lib/auth/auth-action";
+import { configureAuth, removeStoredSession } from "@/lib/auth/client";
 import { authErrorName, describeAuthError } from "@/lib/auth/errors";
 import { isPasswordAcceptable, looksLikeEmail } from "@/lib/auth/password";
 import { useAuthStore } from "@/lib/auth/session";
@@ -33,6 +34,7 @@ export default function ResetPasswordScreen() {
     form?: string;
   }>({});
   const [pending, setPending] = useState(false);
+  const saving = useAuthAction((state) => state.running !== null);
 
   const requestCode = async () => {
     if (!looksLikeEmail(email)) {
@@ -64,38 +66,42 @@ export default function ResetPasswordScreen() {
     setErrors(next);
     if (next.code || next.password) return;
 
-    setPending(true);
-    try {
-      configureAuth();
-      const username = email.trim();
-      await confirmResetPassword({
-        username,
-        confirmationCode: code,
-        newPassword: password,
-      });
+    // It ends in a sign-in, so it takes its turn with the other ways in.
+    await runAuthAction("password", async () => {
       try {
-        const result = await signIn({ username, password });
-        if (result.isSignedIn) {
-          track("signed_in", { method: "password" });
-          useAuthStore.getState().setStatus("signedIn");
-          return;
+        configureAuth();
+        const username = email.trim();
+        await confirmResetPassword({
+          username,
+          confirmationCode: code,
+          newPassword: password,
+        });
+        try {
+          await removeStoredSession();
+          const result = await signIn({ username, password });
+          if (result.isSignedIn) {
+            track("signed_in", { method: "password" });
+            useAuthStore.getState().setStatus("signedIn");
+            return;
+          }
+        } catch {
+          // The password is saved; signing in by hand still works.
         }
-      } catch {
-        // The password is saved; signing in by hand still works.
+        router.replace("/");
+      } catch (error) {
+        const name = authErrorName(error);
+        const message = describeAuthError(error).message;
+        if (
+          name === "CodeMismatchException" ||
+          name === "ExpiredCodeException"
+        ) {
+          setCode("");
+          setErrors({ code: message });
+        } else {
+          setErrors({ form: message });
+        }
       }
-      router.replace("/");
-    } catch (error) {
-      const name = authErrorName(error);
-      const message = describeAuthError(error).message;
-      if (name === "CodeMismatchException" || name === "ExpiredCodeException") {
-        setCode("");
-        setErrors({ code: message });
-      } else {
-        setErrors({ form: message });
-      }
-    } finally {
-      setPending(false);
-    }
+    });
   };
 
   const backToSignIn = (
@@ -121,7 +127,7 @@ export default function ResetPasswordScreen() {
             <Button
               label="Save and sign in"
               busyLabel="Saving…"
-              busy={pending}
+              busy={saving}
               onPress={save}
             />
             {backToSignIn}

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'in.ambrace'
+version = '1.0.0'
+
+android {
+  namespace = "expo.modules.ambracegoogleid"
+}
+
+dependencies {
+  // Android's Credential Manager and "Sign in with Google" for it:
+  // https://developer.android.com/identity/sign-in/credential-manager-siwg
+  implementation "androidx.credentials:credentials:1.6.0"
+  // Lets Credential Manager reach Google Play services on Android 13 and below.
+  implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
+  implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+}

@@ -25,12 +25,14 @@ export type ProductEvents = {
   account_created: { method: "password" };
   /** The emailed code was accepted. */
   email_confirmed: Record<string, never>;
-  /** The student left for Google from the sign-in or the sign-up screen. */
+  /** The student tapped Continue with Google on the sign-in or the sign-up screen. */
   google_sign_in_started: { from: "sign_in" | "sign_up" };
   signed_in: { method: SignInMethod };
-  /** `reason` is the sign-in service's error name, never its message. */
+  /** `reason` is a fixed word or the sign-in service's error name, never a message. */
   sign_in_failed: { method: SignInMethod; reason: string };
   signed_out: Record<string, never>;
+  /** A stored token could not be removed from the phone at sign-out. */
+  sign_out_incomplete: Record<string, never>;
   /** The student deleted their account. Sent once, before the phone forgets them. */
   account_deleted: Record<string, never>;
 

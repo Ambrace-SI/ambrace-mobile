@@ -6,13 +6,13 @@
 type HubListener = (capsule: { payload: { event: string } }) => void;
 
 const mockHubListeners: HubListener[] = [];
-const mockSignOut = jest.fn();
+const mockRemoveStoredSession = jest.fn();
+const mockFinishRemovingStoredSession = jest.fn();
 const mockConfigureAuth = jest.fn();
 const mockGetAccessToken = jest.fn();
 const mockTrack = jest.fn();
 const mockForgetStudent = jest.fn();
 
-jest.mock("aws-amplify/auth", () => ({ signOut: () => mockSignOut() }));
 jest.mock("aws-amplify/utils", () => ({
   Hub: {
     listen: (channel: string, listener: HubListener) => {
@@ -20,9 +20,15 @@ jest.mock("aws-amplify/utils", () => ({
     },
   },
 }));
+const mockForgetGoogleAccount = jest.fn();
+jest.mock("@/lib/auth/google-native", () => ({
+  forgetGoogleAccount: () => mockForgetGoogleAccount(),
+}));
 jest.mock("@/lib/auth/client", () => ({
   configureAuth: () => mockConfigureAuth(),
   getAccessToken: () => mockGetAccessToken(),
+  removeStoredSession: () => mockRemoveStoredSession(),
+  finishRemovingStoredSession: () => mockFinishRemovingStoredSession(),
 }));
 jest.mock("@/lib/analytics/events", () => ({
   track: (...args: unknown[]) => mockTrack(...args),
@@ -46,15 +52,19 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 beforeEach(() => {
   mockHubListeners.length = 0;
   for (const mock of [
-    mockSignOut,
+    mockRemoveStoredSession,
+    mockFinishRemovingStoredSession,
     mockConfigureAuth,
     mockGetAccessToken,
     mockTrack,
     mockForgetStudent,
+    mockForgetGoogleAccount,
   ])
     mock.mockReset();
   mockGetAccessToken.mockResolvedValue(null);
-  mockSignOut.mockResolvedValue(undefined);
+  mockRemoveStoredSession.mockResolvedValue(undefined);
+  mockFinishRemovingStoredSession.mockResolvedValue(undefined);
+  mockForgetGoogleAccount.mockResolvedValue(undefined);
 });
 
 describe("at launch", () => {
@@ -102,6 +112,31 @@ describe("at launch", () => {
     expect(useAuthStore.getState().status).toBe("signedIn");
   });
 
+  test("a sign-out that could not remove its tokens is finished before they are read", async () => {
+    mockGetAccessToken.mockResolvedValue(null);
+    const { useAuthStore, watchAuthSession } = freshSession();
+
+    watchAuthSession();
+    await settled();
+
+    expect(
+      mockFinishRemovingStoredSession.mock.invocationCallOrder[0],
+    ).toBeLessThan(mockGetAccessToken.mock.invocationCallOrder[0]);
+    expect(useAuthStore.getState().status).toBe("signedOut");
+  });
+
+  test("the student who left is not signed back in when their tokens still cannot be removed, or the note cannot be read", async () => {
+    mockFinishRemovingStoredSession.mockRejectedValue(new Error("keystore"));
+    mockGetAccessToken.mockResolvedValue("their-old-token");
+    const { useAuthStore, watchAuthSession } = freshSession();
+
+    watchAuthSession();
+    await settled();
+
+    expect(mockGetAccessToken).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().status).toBe("signedOut");
+  });
+
   test("watching is set up once, however often it is asked for", async () => {
     const { watchAuthSession } = freshSession();
 
@@ -133,6 +168,16 @@ describe("following the sign-in library", () => {
     expect(useAuthStore.getState().status).toBe("signedIn");
   });
 
+  test("clearing the phone before a sign-in forgets nobody: there is nobody", async () => {
+    const { useAuthStore } = await watching();
+    useAuthStore.getState().setStatus("signedOut");
+
+    hub("signedOut");
+
+    expect(mockForgetStudent).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().status).toBe("signedOut");
+  });
+
   test("a refresh token that has run out signs the student out", async () => {
     const { useAuthStore } = await watching();
 
@@ -160,7 +205,9 @@ describe("signing out", () => {
 
     expect(mockTrack).toHaveBeenCalledWith("signed_out");
     expect(mockForgetStudent).toHaveBeenCalledTimes(1);
-    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    expect(mockRemoveStoredSession).toHaveBeenCalledTimes(1);
+    // Google's sheet asks the next student on this phone who they are.
+    expect(mockForgetGoogleAccount).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().status).toBe("signedOut");
   });
 
@@ -198,25 +245,15 @@ describe("signing out", () => {
     expect(useAuthStore.getState().status).toBe("signedOut");
   });
 
-  test.each([
-    [
-      "the network call fails",
-      () => mockSignOut.mockRejectedValue(new Error("offline")),
-    ],
-    [
-      "sign-in is not even configured",
-      () =>
-        mockConfigureAuth.mockImplementation(() => {
-          throw new Error("Sign-in is not configured.");
-        }),
-    ],
-  ])("the student still leaves when %s", async (_, breakIt) => {
-    breakIt();
+  test("the student still leaves when a token cannot be removed, and that is counted", async () => {
+    mockRemoveStoredSession.mockRejectedValue(new Error("keystore"));
     const { leaveAmbrace, useAuthStore } = freshSession();
     useAuthStore.getState().setStatus("signedIn");
 
     await expect(leaveAmbrace()).resolves.toBeUndefined();
 
+    expect(mockTrack).toHaveBeenCalledWith("sign_out_incomplete");
+    expect(mockForgetGoogleAccount).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().status).toBe("signedOut");
   });
 });

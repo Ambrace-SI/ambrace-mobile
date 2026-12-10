@@ -23,6 +23,18 @@ To use a backend running on this PC, set `EXPO_PUBLIC_API_BASE_URL=http://localh
 
 Sound (echo, delay, Bluetooth) must be judged on a real phone, not the emulator.
 
+### Sign-in
+
+Email and password, or "Continue with Google". The app has its own Cognito app client (the **mobile** one), so `EXPO_PUBLIC_COGNITO_CLIENT_ID` is that client's id (see `.env.example`; the same settings go in the EAS environments).
+
+"Continue with Google" never opens a browser. Android's own account sheet (Credential Manager, the native module in `modules/ambrace-google-id`) returns a Google ID token, `POST /api/v1/auth/google` tells the app which account it belongs to, and Cognito's custom sign-in checks the token before issuing our tokens. Each request to Google carries a fresh nonce, so the token is new every time. Only one sign-in or sign-up runs at a time, whichever screen or key started it (`src/lib/auth/auth-action.ts`), and every sign-in first removes whoever was signed in on the phone. It needs a development or release build, not Expo Go, and three things per environment:
+
+1. A Google Cloud OAuth client of type **Android** for the app id (`in.ambrace.app.dev` or `in.ambrace.app`) and the SHA-1 of each key that signs it, in the same Google project as the web client.
+2. Those Android client ids in the backend's `google_android_client_ids` (Terraform), then a backend deploy.
+3. The Google **web** client id in `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (`.env.local` and the EAS environment). Without it the Google button is not shown.
+
+If the sheet closes with no error right after an account is chosen, the build's package name or signing key (SHA-1) is not registered on an Android OAuth client: Google reports that as a cancel.
+
 ### Windows: keep the folder path short
 
 The Android native build fails on Windows when a generated file path passes 260 characters (`ninja: error: mkdir(...): No such file or directory`). Two ways out:
