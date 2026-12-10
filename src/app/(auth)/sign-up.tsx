@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/fields";
 import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
+import { runAuthAction, useAuthAction } from "@/lib/auth/auth-action";
 import { configureAuth } from "@/lib/auth/client";
 import { describeAuthError } from "@/lib/auth/errors";
 import { continueWithGoogle } from "@/lib/auth/google";
@@ -50,81 +51,75 @@ export default function SignUpScreen() {
     form?: string;
   }>({});
   const [info, setInfo] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const [googlePending, setGooglePending] = useState(false);
+  const running = useAuthAction((state) => state.running);
+  const pending = running === "password";
   const cooldown = useCooldown(RESEND_COOLDOWN_SECONDS);
 
-  const google = async () => {
-    setErrors({});
-    setGooglePending(true);
-    const outcome = await continueWithGoogle("sign_up");
-    if (outcome.status === "signed-in") return;
-    setGooglePending(false);
-    if (outcome.status === "failed") setErrors({ form: outcome.message });
-  };
+  const google = () =>
+    runAuthAction("google", async () => {
+      setErrors({});
+      const outcome = await continueWithGoogle("sign_up");
+      if (outcome.status === "failed") setErrors({ form: outcome.message });
+    });
 
-  const createAccount = async () => {
-    const next: typeof errors = {};
-    if (!looksLikeEmail(email))
-      next.email = "Enter your email address, like name@example.com.";
-    if (!isPasswordAcceptable(password))
-      next.password = "Your password doesn't meet all the rules below yet.";
-    setErrors(next);
-    if (next.email || next.password) return;
+  const createAccount = () =>
+    runAuthAction("password", async () => {
+      const next: typeof errors = {};
+      if (!looksLikeEmail(email))
+        next.email = "Enter your email address, like name@example.com.";
+      if (!isPasswordAcceptable(password))
+        next.password = "Your password doesn't meet all the rules below yet.";
+      setErrors(next);
+      if (next.email || next.password) return;
 
-    setPending(true);
-    try {
-      configureAuth();
-      const username = email.trim();
-      await signUp({
-        username,
-        password,
-        options: { userAttributes: { email: username }, autoSignIn: true },
-      });
-      track("account_created", { method: "password" });
-      cooldown.start();
-      setStep("confirm");
-    } catch (error) {
-      const problem = describeAuthError(error);
-      if (problem.action === "confirm-email") setStep("confirm");
-      else setErrors({ form: problem.message });
-    } finally {
-      setPending(false);
-    }
-  };
-
-  const confirm = async (entered: string) => {
-    if (entered.length !== CODE_LENGTH) {
-      setErrors({ code: "Enter all 6 digits of the code." });
-      return;
-    }
-    setPending(true);
-    setInfo(null);
-    try {
-      configureAuth();
-      await confirmSignUp({
-        username: email.trim(),
-        confirmationCode: entered,
-      });
-      track("email_confirmed");
       try {
-        const result = await autoSignIn();
-        if (result.isSignedIn) {
-          track("signed_in", { method: "password" });
-          useAuthStore.getState().setStatus("signedIn");
-          return;
-        }
-      } catch {
-        // Confirmed but not signed in (the app was reopened in between).
+        configureAuth();
+        const username = email.trim();
+        await signUp({
+          username,
+          password,
+          options: { userAttributes: { email: username }, autoSignIn: true },
+        });
+        track("account_created", { method: "password" });
+        cooldown.start();
+        setStep("confirm");
+      } catch (error) {
+        const problem = describeAuthError(error);
+        if (problem.action === "confirm-email") setStep("confirm");
+        else setErrors({ form: problem.message });
       }
-      router.replace("/");
-    } catch (error) {
-      setCode("");
-      setErrors({ code: describeAuthError(error).message });
-    } finally {
-      setPending(false);
-    }
-  };
+    });
+
+  const confirm = (entered: string) =>
+    runAuthAction("password", async () => {
+      if (entered.length !== CODE_LENGTH) {
+        setErrors({ code: "Enter all 6 digits of the code." });
+        return;
+      }
+      setInfo(null);
+      try {
+        configureAuth();
+        await confirmSignUp({
+          username: email.trim(),
+          confirmationCode: entered,
+        });
+        track("email_confirmed");
+        try {
+          const result = await autoSignIn();
+          if (result.isSignedIn) {
+            track("signed_in", { method: "password" });
+            useAuthStore.getState().setStatus("signedIn");
+            return;
+          }
+        } catch {
+          // Confirmed but not signed in (the app was reopened in between).
+        }
+        router.replace("/");
+      } catch (error) {
+        setCode("");
+        setErrors({ code: describeAuthError(error).message });
+      }
+    });
 
   const resend = async () => {
     setErrors({});
@@ -202,7 +197,7 @@ export default function SignUpScreen() {
             label="Create account"
             busyLabel="Creating your account…"
             busy={pending}
-            disabled={googlePending}
+            disabled={running === "google"}
             onPress={createAccount}
           />
           <View
@@ -225,7 +220,7 @@ export default function SignUpScreen() {
         <>
           <GoogleButton
             onPress={google}
-            pending={googlePending}
+            pending={running === "google"}
             disabled={pending}
           />
           <OrDivider />

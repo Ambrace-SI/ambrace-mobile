@@ -91,3 +91,17 @@ test("forgetting the Google account never fails", async () => {
     load({ module: false }).forgetGoogleAccount(),
   ).resolves.toBeUndefined();
 });
+
+test("a sheet that never answers ends as unavailable instead of hanging for good", async () => {
+  jest.useFakeTimers();
+  try {
+    mockGetIdToken.mockReturnValue(new Promise(() => undefined));
+    const asked = load().askGoogleForIdToken();
+
+    await jest.advanceTimersByTimeAsync(3 * 60 * 1000);
+
+    await expect(asked).resolves.toEqual({ status: "unavailable" });
+  } finally {
+    jest.useRealTimers();
+  }
+});

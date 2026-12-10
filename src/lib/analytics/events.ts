@@ -31,6 +31,8 @@ export type ProductEvents = {
   /** `reason` is a fixed word or the sign-in service's error name, never a message. */
   sign_in_failed: { method: SignInMethod; reason: string };
   signed_out: Record<string, never>;
+  /** A stored token could not be removed from the phone at sign-out. */
+  sign_out_incomplete: Record<string, never>;
   /** The student deleted their account. Sent once, before the phone forgets them. */
   account_deleted: Record<string, never>;
 

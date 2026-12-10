@@ -7,21 +7,19 @@ import { useAuthStore } from "@/lib/auth/session";
  * each way the sign-in can end.
  */
 const mockSignIn = jest.fn();
-const mockSignOut = jest.fn();
+const mockRemoveStoredSession = jest.fn();
 const mockConfirmSignIn = jest.fn();
 const mockAskGoogleForIdToken = jest.fn();
 const mockRouteGoogleSignIn = jest.fn();
-const mockConfigureAuth = jest.fn();
 const mockTrack = jest.fn();
 
 jest.mock("aws-amplify/auth", () => ({
   signIn: (...args: unknown[]) => mockSignIn(...args),
   confirmSignIn: (...args: unknown[]) => mockConfirmSignIn(...args),
-  signOut: () => mockSignOut(),
 }));
 jest.mock("aws-amplify/utils", () => ({ Hub: { listen: jest.fn() } }));
 jest.mock("@/lib/auth/client", () => ({
-  configureAuth: () => mockConfigureAuth(),
+  removeStoredSession: () => mockRemoveStoredSession(),
   getAccessToken: jest.fn(),
 }));
 jest.mock("@/lib/auth/google-native", () => ({
@@ -50,6 +48,7 @@ beforeEach(() => {
     status: "token",
     idToken: ID_TOKEN,
   });
+  mockRemoveStoredSession.mockResolvedValue(undefined);
   mockRouteGoogleSignIn.mockResolvedValue({ username: "user-1" });
   mockSignIn.mockResolvedValue({
     isSignedIn: false,
@@ -77,7 +76,7 @@ test("the student is signed in with the Google token, as the account the server 
 
   expect(mockRouteGoogleSignIn).toHaveBeenCalledWith(ID_TOKEN);
   // Anyone's tokens still on this phone are dropped first.
-  expect(mockSignOut.mock.invocationCallOrder[0]).toBeLessThan(
+  expect(mockRemoveStoredSession.mock.invocationCallOrder[0]).toBeLessThan(
     mockSignIn.mock.invocationCallOrder[0],
   );
   expect(mockSignIn).toHaveBeenCalledWith({
@@ -221,21 +220,27 @@ test.each([
   },
 );
 
-test("a second tap joins the sign-in already open instead of opening another sheet", async () => {
-  let finish: (value: unknown) => void = () => undefined;
-  mockAskGoogleForIdToken.mockReturnValue(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
-  );
+test("if the last student's tokens cannot be removed, nobody is signed in over them", async () => {
+  mockRemoveStoredSession.mockRejectedValue(failure("Error", "keystore"));
 
-  const first = continueWithGoogle("sign_in");
-  const second = continueWithGoogle("sign_in");
-  finish({ status: "token", idToken: ID_TOKEN });
+  await expect(continueWithGoogle("sign_in")).resolves.toEqual({
+    status: "failed",
+    message: "Google sign-in didn't finish. Please try again.",
+  });
+  expect(mockSignIn).not.toHaveBeenCalled();
+  expectNotSignedIn("Error");
+});
 
-  expect(await first).toEqual({ status: "signed-in" });
-  expect(await second).toEqual({ status: "signed-in" });
-  expect(mockAskGoogleForIdToken).toHaveBeenCalledTimes(1);
+test("a sign-in that failed does not get in the way of the next one", async () => {
+  mockConfirmSignIn.mockRejectedValueOnce(failure("NotAuthorizedException"));
+
+  expect(await continueWithGoogle("sign_in")).toMatchObject({
+    status: "failed",
+  });
+  expect(await continueWithGoogle("sign_in")).toEqual({ status: "signed-in" });
+  // Each attempt starts again from nobody and a new Cognito sign-in.
+  expect(mockRemoveStoredSession).toHaveBeenCalledTimes(2);
+  expect(mockSignIn).toHaveBeenCalledTimes(2);
 });
 
 test("after one ends, the next tap opens a fresh one", async () => {

@@ -5,6 +5,8 @@
 const mockConfigure = jest.fn();
 const mockFetchAuthSession = jest.fn();
 const mockSetKeyValueStorage = jest.fn();
+const mockSignOut = jest.fn();
+const mockClearTokens = jest.fn();
 const mockStorage = { name: "the phone's keystore" };
 
 jest.mock("aws-amplify", () => ({
@@ -12,10 +14,12 @@ jest.mock("aws-amplify", () => ({
 }));
 jest.mock("aws-amplify/auth", () => ({
   fetchAuthSession: () => mockFetchAuthSession(),
+  signOut: () => mockSignOut(),
 }));
 jest.mock("aws-amplify/auth/cognito", () => ({
   cognitoUserPoolsTokenProvider: {
     setKeyValueStorage: (...args: unknown[]) => mockSetKeyValueStorage(...args),
+    tokenOrchestrator: { clearTokens: () => mockClearTokens() },
   },
 }));
 jest.mock("@/lib/storage/secure-key-value", () => ({
@@ -41,6 +45,8 @@ beforeEach(() => {
   mockConfigure.mockReset();
   mockFetchAuthSession.mockReset();
   mockSetKeyValueStorage.mockReset();
+  mockSignOut.mockReset().mockResolvedValue(undefined);
+  mockClearTokens.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => {
   process.env = { ...originalEnv };
@@ -120,5 +126,33 @@ describe("setting up the sign-in library on the phone", () => {
     expect(() => configureAuth()).toThrow(/EXPO_PUBLIC_COGNITO_CLIENT_ID/);
     expect(mockConfigure).not.toHaveBeenCalled();
     expect(mockSetKeyValueStorage).not.toHaveBeenCalled();
+  });
+});
+
+describe("removing whoever is signed in on this phone", () => {
+  test("signs out, then removes the stored tokens and waits for it", async () => {
+    const { removeStoredSession } = freshClient();
+
+    await removeStoredSession();
+
+    expect(mockSignOut.mock.invocationCallOrder[0]).toBeLessThan(
+      mockClearTokens.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("still removes the tokens when the sign-out call fails (offline)", async () => {
+    mockSignOut.mockRejectedValue(new Error("offline"));
+    const { removeStoredSession } = freshClient();
+
+    await expect(removeStoredSession()).resolves.toBeUndefined();
+
+    expect(mockClearTokens).toHaveBeenCalledTimes(1);
+  });
+
+  test("fails when a token could not be removed, instead of passing for done", async () => {
+    mockClearTokens.mockRejectedValue(new Error("keystore"));
+    const { removeStoredSession } = freshClient();
+
+    await expect(removeStoredSession()).rejects.toThrow("keystore");
   });
 });

@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/fields";
 import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
-import { configureAuth } from "@/lib/auth/client";
+import { runAuthAction, useAuthAction } from "@/lib/auth/auth-action";
+import { removeStoredSession } from "@/lib/auth/client";
 import { authErrorName, describeAuthError } from "@/lib/auth/errors";
 import { continueWithGoogle } from "@/lib/auth/google";
 import { canUseGoogleSheet } from "@/lib/auth/google-native";
@@ -36,8 +37,7 @@ export default function SignInScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
-  const [pending, setPending] = useState(false);
-  const [googlePending, setGooglePending] = useState(false);
+  const running = useAuthAction((state) => state.running);
   // Shown once: read when the screen opens, then forgotten.
   const [notice] = useState(() => useSignInNotice.getState().notice);
   useEffect(() => {
@@ -52,17 +52,16 @@ export default function SignInScreen() {
       params: { step: "confirm", email: email.trim() },
     });
 
-  const google = async () => {
-    setErrors({});
-    setGooglePending(true);
-    const outcome = await continueWithGoogle("sign_in");
-    // Signed in: this screen is about to be replaced, so leave it as it is.
-    if (outcome.status === "signed-in") return;
-    setGooglePending(false);
-    if (outcome.status === "failed") setErrors({ form: outcome.message });
-  };
+  const google = () =>
+    runAuthAction("google", async () => {
+      setErrors({});
+      const outcome = await continueWithGoogle("sign_in");
+      if (outcome.status === "failed") setErrors({ form: outcome.message });
+    });
 
-  const submit = async () => {
+  const submit = () => runAuthAction("password", signInWithPassword);
+
+  const signInWithPassword = async () => {
     const next: Errors = {};
     if (!looksLikeEmail(email))
       next.email = "Enter your email address, like name@example.com.";
@@ -70,9 +69,10 @@ export default function SignInScreen() {
     setErrors(next);
     if (next.email || next.password) return;
 
-    setPending(true);
     try {
-      configureAuth();
+      // Tokens left on this phone by someone else must not become this
+      // sign-in: start from nobody, or not at all.
+      await removeStoredSession();
       const result = await signIn({ username: email.trim(), password });
       if (result.isSignedIn) {
         track("signed_in", { method: "password" });
@@ -86,9 +86,7 @@ export default function SignInScreen() {
       }
     } catch (error) {
       const problem = describeAuthError(error);
-      if (problem.action === "already-signed-in") {
-        useAuthStore.getState().setStatus("signedIn");
-      } else if (problem.action === "confirm-email") {
+      if (problem.action === "confirm-email") {
         confirmEmail();
       } else {
         track("sign_in_failed", {
@@ -97,8 +95,6 @@ export default function SignInScreen() {
         });
         setErrors({ form: problem.message });
       }
-    } finally {
-      setPending(false);
     }
   };
 
@@ -111,8 +107,8 @@ export default function SignInScreen() {
           <Button
             label="Sign in"
             busyLabel="Signing in…"
-            busy={pending}
-            disabled={googlePending}
+            busy={running === "password"}
+            disabled={running === "google"}
             onPress={submit}
           />
           <View
@@ -136,8 +132,8 @@ export default function SignInScreen() {
         <>
           <GoogleButton
             onPress={google}
-            pending={googlePending}
-            disabled={pending}
+            pending={running === "google"}
+            disabled={running === "password"}
           />
           <OrDivider />
         </>

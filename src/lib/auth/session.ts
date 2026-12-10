@@ -1,11 +1,10 @@
-import { signOut } from "aws-amplify/auth";
 import { Hub } from "aws-amplify/utils";
 import { create } from "zustand";
 
 import { forgetStudent } from "@/lib/analytics/identity";
 import { track } from "@/lib/analytics/events";
 
-import { configureAuth, getAccessToken } from "./client";
+import { configureAuth, getAccessToken, removeStoredSession } from "./client";
 import { forgetGoogleAccount } from "./google-native";
 
 export type AuthStatus = "checking" | "signedOut" | "signedIn";
@@ -42,7 +41,9 @@ export function watchAuthSession(): void {
     ) {
       // A session that ran out never passes through leaveAmbrace, and the
       // next student on this phone must not inherit this one's identity.
-      forgetStudent();
+      // (Clearing the phone before a sign-in also reports "signed out",
+      // with nobody to forget.)
+      if (useAuthStore.getState().status !== "signedOut") forgetStudent();
       useAuthStore.getState().setStatus("signedOut");
     }
   });
@@ -55,8 +56,8 @@ export function watchAuthSession(): void {
 }
 
 /**
- * Signs out of this phone. Local state is cleared even when the network call
- * fails: a student who asked to leave must not stay signed in.
+ * Signs out of this phone. The student is shown as signed out even when the
+ * network call fails: someone who asked to leave must not stay signed in.
  *
  * `forced` is a sign-out the student did not choose, which is not counted.
  * `deleted` counts it as the account being deleted rather than signed out.
@@ -68,10 +69,12 @@ export async function leaveAmbrace(
   else if (!options.forced) track("signed_out");
   forgetStudent();
   try {
-    configureAuth();
-    await signOut();
+    await removeStoredSession();
   } catch {
-    // The stored tokens are removed before the network call; nothing to undo.
+    // A token could not be removed from the phone. A password or Google
+    // sign-in cannot be made over it (each removes the stored session first,
+    // or stops), and the count shows us if it ever happens.
+    track("sign_out_incomplete");
   }
   useAuthStore.getState().setStatus("signedOut");
   // Google's sheet must ask the next student on this phone who they are.

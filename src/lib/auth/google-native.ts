@@ -39,12 +39,27 @@ export type GoogleSheetResult =
   /** The sheet did not open or gave no token (no Google Play services, say). */
   | { status: "unavailable" };
 
+/** Longer than anyone takes to pick an account, even adding one first. */
+const SHEET_TIMEOUT_MS = 3 * 60 * 1000;
+
 export async function askGoogleForIdToken(): Promise<GoogleSheetResult> {
   const native = nativeModule();
   const clientId = webClientId();
   if (!native || !clientId) return { status: "unavailable" };
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return { status: "token", idToken: await native.getIdToken(clientId) };
+    // A sheet that never answers (its screen was destroyed under it) must
+    // not leave sign-in marked as running for good.
+    const idToken = await Promise.race([
+      native.getIdToken(clientId),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("timeout")),
+          SHEET_TIMEOUT_MS,
+        );
+      }),
+    ]);
+    return { status: "token", idToken };
   } catch (error) {
     const canceled =
       typeof error === "object" &&
@@ -52,6 +67,8 @@ export async function askGoogleForIdToken(): Promise<GoogleSheetResult> {
       "code" in error &&
       error.code === "ERR_GOOGLE_CANCELED";
     return { status: canceled ? "canceled" : "unavailable" };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

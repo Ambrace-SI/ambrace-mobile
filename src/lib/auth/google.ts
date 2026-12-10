@@ -1,10 +1,10 @@
-import { confirmSignIn, signIn, signOut } from "aws-amplify/auth";
+import { confirmSignIn, signIn } from "aws-amplify/auth";
 
 import { track } from "@/lib/analytics/events";
 import { routeGoogleSignIn } from "@/lib/api/auth";
 import { httpStatus } from "@/lib/api/errors";
 
-import { configureAuth } from "./client";
+import { removeStoredSession } from "./client";
 import { authErrorName } from "./errors";
 import { askGoogleForIdToken } from "./google-native";
 import { useAuthStore } from "./session";
@@ -21,8 +21,6 @@ const USE_PASSWORD =
   "Google sign-in isn't available for this account. Use your email and password instead.";
 const OFFLINE = "We can't reach Ambrace. Check your connection and try again.";
 
-let running: Promise<GoogleSignInOutcome> | null = null;
-
 /**
  * "Continue with Google", without leaving the app.
  *
@@ -36,18 +34,11 @@ let running: Promise<GoogleSignInOutcome> | null = null;
  * A new Google user has no profile yet, so the app's layout sends them to
  * onboarding exactly as it does after an email sign-up.
  *
- * Only one at a time: a second tap joins the sign-in already open.
+ * Never rejects. The caller keeps it to one at a time (auth-action.ts).
  */
-export function continueWithGoogle(
+export async function continueWithGoogle(
   from: "sign_in" | "sign_up",
 ): Promise<GoogleSignInOutcome> {
-  running ??= run(from).finally(() => {
-    running = null;
-  });
-  return running;
-}
-
-async function run(from: "sign_in" | "sign_up"): Promise<GoogleSignInOutcome> {
   track("google_sign_in_started", { from });
   const sheet = await askGoogleForIdToken();
   if (sheet.status === "canceled") {
@@ -72,10 +63,9 @@ async function run(from: "sign_in" | "sign_up"): Promise<GoogleSignInOutcome> {
   }
 
   try {
-    configureAuth();
     // Tokens left on this phone by someone else must not become this
-    // sign-in: start from nobody.
-    await signOut();
+    // sign-in: start from nobody, or not at all.
+    await removeStoredSession();
     const { nextStep } = await signIn({
       username,
       options: { authFlowType: "CUSTOM_WITHOUT_SRP" },

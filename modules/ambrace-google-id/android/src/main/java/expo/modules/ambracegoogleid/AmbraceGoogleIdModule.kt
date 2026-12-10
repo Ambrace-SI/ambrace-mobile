@@ -1,5 +1,6 @@
 package expo.modules.ambracegoogleid
 
+import android.util.Base64
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -13,6 +14,7 @@ import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.security.SecureRandom
 
 /**
  * "Sign in with Google" through Android's Credential Manager: the phone's own
@@ -35,9 +37,13 @@ class AmbraceGoogleIdModule : Module() {
       val activity = appContext.currentActivity
         ?: throw unavailable("no_activity")
       // The option for a "Continue with Google" button, as Google's guide
-      // asks: it also handles a phone with no Google account yet.
+      // asks: it also handles a phone with no Google account yet. The nonce
+      // makes Google mint a token for this one request, never hand back one
+      // it made earlier; the server refuses a token without one.
       val request = GetCredentialRequest.Builder()
-        .addCredentialOption(GetSignInWithGoogleOption.Builder(serverClientId).build())
+        .addCredentialOption(
+          GetSignInWithGoogleOption.Builder(serverClientId).setNonce(freshNonce()).build()
+        )
         .build()
       try {
         val credential = CredentialManager.create(activity)
@@ -69,6 +75,13 @@ class AmbraceGoogleIdModule : Module() {
         // Nothing to forget, or no provider: sign-out carries on.
       }
     }
+  }
+
+  /** 32 random bytes as URL-safe text, as Google's guide generates it. */
+  private fun freshNonce(): String {
+    val bytes = ByteArray(32)
+    SecureRandom().nextBytes(bytes)
+    return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
   }
 
   private fun unavailable(reason: String) =
