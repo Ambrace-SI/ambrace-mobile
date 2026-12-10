@@ -9,7 +9,6 @@ const mockHubListeners: HubListener[] = [];
 const mockSignOut = jest.fn();
 const mockConfigureAuth = jest.fn();
 const mockGetAccessToken = jest.fn();
-const mockForgetStoredTokens = jest.fn();
 const mockTrack = jest.fn();
 const mockForgetStudent = jest.fn();
 
@@ -21,10 +20,13 @@ jest.mock("aws-amplify/utils", () => ({
     },
   },
 }));
+const mockForgetGoogleAccount = jest.fn();
+jest.mock("@/lib/auth/google-native", () => ({
+  forgetGoogleAccount: () => mockForgetGoogleAccount(),
+}));
 jest.mock("@/lib/auth/client", () => ({
   configureAuth: () => mockConfigureAuth(),
   getAccessToken: () => mockGetAccessToken(),
-  forgetStoredTokens: () => mockForgetStoredTokens(),
 }));
 jest.mock("@/lib/analytics/events", () => ({
   track: (...args: unknown[]) => mockTrack(...args),
@@ -51,14 +53,12 @@ beforeEach(() => {
     mockSignOut,
     mockConfigureAuth,
     mockGetAccessToken,
-    mockForgetStoredTokens,
     mockTrack,
     mockForgetStudent,
   ])
     mock.mockReset();
   mockGetAccessToken.mockResolvedValue(null);
   mockSignOut.mockResolvedValue(undefined);
-  mockForgetStoredTokens.mockResolvedValue(undefined);
 });
 
 describe("at launch", () => {
@@ -165,6 +165,8 @@ describe("signing out", () => {
     expect(mockTrack).toHaveBeenCalledWith("signed_out");
     expect(mockForgetStudent).toHaveBeenCalledTimes(1);
     expect(mockSignOut).toHaveBeenCalledTimes(1);
+    // Google's sheet asks the next student on this phone who they are.
+    expect(mockForgetGoogleAccount).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().status).toBe("signedOut");
   });
 
@@ -202,33 +204,6 @@ describe("signing out", () => {
     expect(useAuthStore.getState().status).toBe("signedOut");
   });
 
-  test("a sign-out nobody chose opens no browser, and still removes the tokens", async () => {
-    const { leaveAmbrace } = freshSession();
-
-    await leaveAmbrace({ forced: true });
-
-    expect(mockSignOut).not.toHaveBeenCalled();
-    expect(mockForgetStoredTokens).toHaveBeenCalledTimes(1);
-  });
-
-  test("the tokens go even when the Google sign-out page was closed early", async () => {
-    // The library returns normally but keeps its tokens in that case.
-    const order: string[] = [];
-    mockSignOut.mockImplementation(async () => {
-      order.push("signOut");
-    });
-    mockForgetStoredTokens.mockImplementation(async () => {
-      order.push("forget");
-    });
-    const { leaveAmbrace, useAuthStore } = freshSession();
-    useAuthStore.getState().setStatus("signedIn");
-
-    await leaveAmbrace();
-
-    expect(order).toEqual(["signOut", "forget"]);
-    expect(useAuthStore.getState().status).toBe("signedOut");
-  });
-
   test.each([
     [
       "the network call fails",
@@ -248,7 +223,6 @@ describe("signing out", () => {
 
     await expect(leaveAmbrace()).resolves.toBeUndefined();
 
-    expect(mockForgetStoredTokens).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().status).toBe("signedOut");
   });
 });

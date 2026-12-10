@@ -17,6 +17,7 @@ import { track } from "@/lib/analytics/events";
 import { configureAuth } from "@/lib/auth/client";
 import { authErrorName, describeAuthError } from "@/lib/auth/errors";
 import { continueWithGoogle } from "@/lib/auth/google";
+import { canUseGoogleSheet } from "@/lib/auth/google-native";
 import { useSignInNotice, type SignInNotice } from "@/lib/auth/notice";
 import { looksLikeEmail } from "@/lib/auth/password";
 import { useAuthStore } from "@/lib/auth/session";
@@ -27,8 +28,6 @@ const NOTICES: Record<SignInNotice, string> = {
   "account-deleted": "Your account was deleted.",
   "session-ended":
     "Your session ended before your account could be deleted. Sign in again, then delete it from Profile.",
-  "google-interrupted":
-    "Google sign-in was interrupted. Tap Continue with Google to try again.",
 };
 
 export default function SignInScreen() {
@@ -39,26 +38,13 @@ export default function SignInScreen() {
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
-  // Shown once, then forgotten: one waiting when the screen opens, or one
-  // that arrives while it is open (a Google sign-in that could not finish).
-  const [notice, setNotice] = useState<SignInNotice | null>(
-    () => useSignInNotice.getState().notice,
-  );
+  // Shown once: read when the screen opens, then forgotten.
+  const [notice] = useState(() => useSignInNotice.getState().notice);
   useEffect(() => {
-    const announce = (next: SignInNotice) =>
-      AccessibilityInfo.announceForAccessibility(NOTICES[next]);
-    const waiting = useSignInNotice.getState().notice;
-    if (waiting) {
-      useSignInNotice.getState().setNotice(null);
-      announce(waiting);
-    }
-    return useSignInNotice.subscribe(({ notice: next }) => {
-      if (!next) return;
-      useSignInNotice.getState().setNotice(null);
-      setNotice(next);
-      announce(next);
-    });
-  }, []);
+    if (!notice) return;
+    useSignInNotice.getState().setNotice(null);
+    AccessibilityInfo.announceForAccessibility(NOTICES[notice]);
+  }, [notice]);
 
   const confirmEmail = () =>
     router.push({
@@ -68,7 +54,6 @@ export default function SignInScreen() {
 
   const google = async () => {
     setErrors({});
-    setNotice(null);
     setGooglePending(true);
     const outcome = await continueWithGoogle("sign_in");
     // Signed in: this screen is about to be replaced, so leave it as it is.
@@ -147,12 +132,16 @@ export default function SignInScreen() {
     >
       {notice && !errors.form ? <Notice>{NOTICES[notice]}</Notice> : null}
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
-      <GoogleButton
-        onPress={google}
-        pending={googlePending}
-        disabled={pending}
-      />
-      <OrDivider />
+      {canUseGoogleSheet() ? (
+        <>
+          <GoogleButton
+            onPress={google}
+            pending={googlePending}
+            disabled={pending}
+          />
+          <OrDivider />
+        </>
+      ) : null}
       <TextField
         label="Email"
         value={email}

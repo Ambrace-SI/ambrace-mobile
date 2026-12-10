@@ -25,6 +25,7 @@ import { track } from "@/lib/analytics/events";
 import { configureAuth } from "@/lib/auth/client";
 import { describeAuthError } from "@/lib/auth/errors";
 import { continueWithGoogle } from "@/lib/auth/google";
+import { canUseGoogleSheet } from "@/lib/auth/google-native";
 import { isPasswordAcceptable, looksLikeEmail } from "@/lib/auth/password";
 import { useAuthStore } from "@/lib/auth/session";
 import { useCooldown } from "@/lib/hooks/use-cooldown";
@@ -220,12 +221,16 @@ export default function SignUpScreen() {
       }
     >
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
-      <GoogleButton
-        onPress={google}
-        pending={googlePending}
-        disabled={pending}
-      />
-      <OrDivider />
+      {canUseGoogleSheet() ? (
+        <>
+          <GoogleButton
+            onPress={google}
+            pending={googlePending}
+            disabled={pending}
+          />
+          <OrDivider />
+        </>
+      ) : null}
       <TextField
         label="Email"
         value={email}

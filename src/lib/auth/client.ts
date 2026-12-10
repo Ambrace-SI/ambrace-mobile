@@ -2,7 +2,6 @@ import { Amplify } from "aws-amplify";
 import { fetchAuthSession } from "aws-amplify/auth";
 import { cognitoUserPoolsTokenProvider } from "aws-amplify/auth/cognito";
 
-import { readAppVariant } from "@/lib/config/env";
 import { createSecureKeyValue } from "@/lib/storage/secure-key-value";
 
 import { buildAuthConfig, readAuthEnvironment } from "./config";
@@ -18,7 +17,7 @@ let configured = false;
  */
 export function configureAuth(): void {
   if (configured) return;
-  Amplify.configure(buildAuthConfig(readAuthEnvironment(), readAppVariant()));
+  Amplify.configure(buildAuthConfig(readAuthEnvironment()));
   cognitoUserPoolsTokenProvider.setKeyValueStorage(createSecureKeyValue());
   configured = true;
 }
@@ -39,20 +38,5 @@ export async function getAccessToken(): Promise<string | null> {
     return session.tokens?.accessToken?.toString() ?? null;
   } catch {
     return null;
-  }
-}
-
-/**
- * Removes this phone's tokens without asking anyone. Used when a sign-out
- * cannot or should not go through the browser: the server already refused
- * the session, or the student closed the sign-out page before it finished,
- * which leaves the library's tokens in place.
- */
-export async function forgetStoredTokens(): Promise<void> {
-  try {
-    configureAuth();
-    await cognitoUserPoolsTokenProvider.tokenOrchestrator.clearTokens();
-  } catch {
-    // Nothing stored, or the keystore is unavailable: nothing more to do.
   }
 }

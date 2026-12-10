@@ -46,7 +46,7 @@ function GoogleMark({ size = 20 }: { size?: number }) {
  * beats typing an email and inventing a password.
  *
  * Google's rules keep the "G" and the approved words on the button at all
- * times, so while the Google page is open the button only dims, cannot be
+ * times, so while Google's sheet is open the button only dims, cannot be
  * pressed again, and tells a screen reader it is busy.
  */
 export function GoogleButton({

@@ -25,7 +25,15 @@ Sound (echo, delay, Bluetooth) must be judged on a real phone, not the emulator.
 
 ### Sign-in
 
-Email and password, or "Continue with Google". Google opens Cognito's sign-in page in a Chrome Custom Tab (Google refuses sign-in inside an app's own web view) and comes back to the app's scheme, `ambrace-dev://` in the test app and `ambrace://` in the store app. Those addresses are registered on the Cognito **mobile** app client, so `EXPO_PUBLIC_COGNITO_CLIENT_ID` is that client's id and `EXPO_PUBLIC_COGNITO_DOMAIN` is the Cognito sign-in host (see `.env.example`; the same three settings go in the EAS environments). Google sign-in needs a development or release build, not Expo Go. Signing out after Google also opens Cognito's sign-out page briefly; it ends Cognito's session but not the Google account in Chrome.
+Email and password, or "Continue with Google". The app has its own Cognito app client (the **mobile** one), so `EXPO_PUBLIC_COGNITO_CLIENT_ID` is that client's id (see `.env.example`; the same settings go in the EAS environments).
+
+"Continue with Google" never opens a browser. Android's own account sheet (Credential Manager, the native module in `modules/ambrace-google-id`) returns a Google ID token, `POST /api/v1/auth/google` tells the app which account it belongs to, and Cognito's custom sign-in checks the token before issuing our tokens. It needs a development or release build, not Expo Go, and three things per environment:
+
+1. A Google Cloud OAuth client of type **Android** for the app id (`in.ambrace.app.dev` or `in.ambrace.app`) and the SHA-1 of each key that signs it, in the same Google project as the web client.
+2. Those Android client ids in the backend's `google_android_client_ids` (Terraform), then a backend deploy.
+3. The Google **web** client id in `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (`.env.local` and the EAS environment). Without it the Google button is not shown.
+
+If the sheet closes with no error right after an account is chosen, the build's package name or signing key (SHA-1) is not registered on an Android OAuth client: Google reports that as a cancel.
 
 ### Windows: keep the folder path short
 
