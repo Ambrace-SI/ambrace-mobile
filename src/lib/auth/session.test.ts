@@ -7,6 +7,7 @@ type HubListener = (capsule: { payload: { event: string } }) => void;
 
 const mockHubListeners: HubListener[] = [];
 const mockRemoveStoredSession = jest.fn();
+const mockFinishRemovingStoredSession = jest.fn();
 const mockConfigureAuth = jest.fn();
 const mockGetAccessToken = jest.fn();
 const mockTrack = jest.fn();
@@ -27,6 +28,7 @@ jest.mock("@/lib/auth/client", () => ({
   configureAuth: () => mockConfigureAuth(),
   getAccessToken: () => mockGetAccessToken(),
   removeStoredSession: () => mockRemoveStoredSession(),
+  finishRemovingStoredSession: () => mockFinishRemovingStoredSession(),
 }));
 jest.mock("@/lib/analytics/events", () => ({
   track: (...args: unknown[]) => mockTrack(...args),
@@ -51,6 +53,7 @@ beforeEach(() => {
   mockHubListeners.length = 0;
   for (const mock of [
     mockRemoveStoredSession,
+    mockFinishRemovingStoredSession,
     mockConfigureAuth,
     mockGetAccessToken,
     mockTrack,
@@ -60,6 +63,7 @@ beforeEach(() => {
     mock.mockReset();
   mockGetAccessToken.mockResolvedValue(null);
   mockRemoveStoredSession.mockResolvedValue(undefined);
+  mockFinishRemovingStoredSession.mockResolvedValue(undefined);
   mockForgetGoogleAccount.mockResolvedValue(undefined);
 });
 
@@ -106,6 +110,31 @@ describe("at launch", () => {
     await settled();
 
     expect(useAuthStore.getState().status).toBe("signedIn");
+  });
+
+  test("a sign-out that could not remove its tokens is finished before they are read", async () => {
+    mockGetAccessToken.mockResolvedValue(null);
+    const { useAuthStore, watchAuthSession } = freshSession();
+
+    watchAuthSession();
+    await settled();
+
+    expect(
+      mockFinishRemovingStoredSession.mock.invocationCallOrder[0],
+    ).toBeLessThan(mockGetAccessToken.mock.invocationCallOrder[0]);
+    expect(useAuthStore.getState().status).toBe("signedOut");
+  });
+
+  test("the student who left is not signed back in when their tokens still cannot be removed", async () => {
+    mockFinishRemovingStoredSession.mockRejectedValue(new Error("keystore"));
+    mockGetAccessToken.mockResolvedValue("their-old-token");
+    const { useAuthStore, watchAuthSession } = freshSession();
+
+    watchAuthSession();
+    await settled();
+
+    expect(mockGetAccessToken).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().status).toBe("signedOut");
   });
 
   test("watching is set up once, however often it is asked for", async () => {

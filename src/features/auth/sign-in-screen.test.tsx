@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
 
 import SignInScreen from "@/app/(auth)/index";
+import ResetPasswordScreen from "@/app/(auth)/reset-password";
 import SignUpScreen from "@/app/(auth)/sign-up";
 import { useAuthAction } from "@/lib/auth/auth-action";
 import { useAuthStore } from "@/lib/auth/session";
@@ -34,9 +35,14 @@ jest.mock("expo-haptics", () => ({
 
 const mockSignIn = jest.fn();
 const mockSignUp = jest.fn();
+const mockResetPassword = jest.fn();
+const mockConfirmResetPassword = jest.fn();
 jest.mock("aws-amplify/auth", () => ({
   signIn: (...args: unknown[]) => mockSignIn(...args),
   signUp: (...args: unknown[]) => mockSignUp(...args),
+  resetPassword: (...args: unknown[]) => mockResetPassword(...args),
+  confirmResetPassword: (...args: unknown[]) =>
+    mockConfirmResetPassword(...args),
   autoSignIn: jest.fn(),
   confirmSignUp: jest.fn(),
   resendSignUpCode: jest.fn(),
@@ -101,6 +107,8 @@ let announce: jest.SpyInstance;
 beforeEach(() => {
   for (const mock of [mockSignIn, mockSignUp, mockContinueWithGoogle])
     mock.mockReset();
+  mockResetPassword.mockReset().mockResolvedValue({});
+  mockConfirmResetPassword.mockReset().mockResolvedValue(undefined);
   mockRemoveStoredSession.mockReset().mockResolvedValue(undefined);
   useAuthAction.setState({ running: null });
   useAuthStore.getState().setStatus("signedOut");
@@ -224,5 +232,62 @@ describe("signing up", () => {
     await pressGo();
 
     expect(mockSignUp).not.toHaveBeenCalled();
+  });
+});
+
+describe("choosing a new password", () => {
+  /** The screen with the emailed code and a new password typed in. */
+  async function readyToSave() {
+    await show(ResetPasswordScreen);
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText("Email"), "asha@example.com");
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByText("Send the code"));
+    });
+    await act(async () => {
+      fireEvent.changeText(
+        screen.getByLabelText("Code from your email"),
+        "123456",
+      );
+      fireEvent.changeText(screen.getByLabelText("New password"), "Secret123x");
+    });
+  }
+  const tapSave = () =>
+    act(async () => {
+      fireEvent.press(screen.getByText("Save and sign in"));
+    });
+
+  test("signs in with it, after removing whoever was signed in on this phone", async () => {
+    mockSignIn.mockResolvedValue({ isSignedIn: true, nextStep: {} });
+    await readyToSave();
+
+    await tapSave();
+
+    expect(mockConfirmResetPassword).toHaveBeenCalledTimes(1);
+    expect(mockRemoveStoredSession.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSignIn.mock.invocationCallOrder[0],
+    );
+    expect(useAuthStore.getState().status).toBe("signedIn");
+    expect(useAuthAction.getState().running).toBeNull();
+  });
+
+  test("does nothing while a Google sign-in is running", async () => {
+    await readyToSave();
+    useAuthAction.setState({ running: "google" });
+
+    await tapSave();
+
+    expect(mockConfirmResetPassword).not.toHaveBeenCalled();
+    expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  test("holds back Google while it is saving", async () => {
+    mockConfirmResetPassword.mockReturnValue(new Promise(() => undefined));
+    await readyToSave();
+
+    await tapSave();
+
+    expect(useAuthAction.getState().running).toBe("password");
   });
 });

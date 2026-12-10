@@ -155,4 +155,34 @@ describe("removing whoever is signed in on this phone", () => {
 
     await expect(removeStoredSession()).rejects.toThrow("keystore");
   });
+
+  test("a removal that failed is finished at the next launch, before anything is read", async () => {
+    mockClearTokens.mockRejectedValueOnce(new Error("keystore"));
+    const { removeStoredSession, finishRemovingStoredSession } = freshClient();
+    await expect(removeStoredSession()).rejects.toThrow("keystore");
+
+    await finishRemovingStoredSession();
+
+    expect(mockClearTokens).toHaveBeenCalledTimes(2);
+    // Done now, so later launches leave a new session alone.
+    await finishRemovingStoredSession();
+    expect(mockClearTokens).toHaveBeenCalledTimes(2);
+  });
+
+  test("a removal that fails again at launch says so", async () => {
+    mockClearTokens.mockRejectedValue(new Error("keystore"));
+    const { removeStoredSession, finishRemovingStoredSession } = freshClient();
+    await expect(removeStoredSession()).rejects.toThrow("keystore");
+
+    await expect(finishRemovingStoredSession()).rejects.toThrow("keystore");
+  });
+
+  test("a launch after an ordinary sign-out removes nothing", async () => {
+    const { removeStoredSession, finishRemovingStoredSession } = freshClient();
+    await removeStoredSession();
+
+    await finishRemovingStoredSession();
+
+    expect(mockClearTokens).toHaveBeenCalledTimes(1);
+  });
 });

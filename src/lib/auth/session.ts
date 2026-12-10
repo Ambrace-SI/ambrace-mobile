@@ -4,7 +4,12 @@ import { create } from "zustand";
 import { forgetStudent } from "@/lib/analytics/identity";
 import { track } from "@/lib/analytics/events";
 
-import { configureAuth, getAccessToken, removeStoredSession } from "./client";
+import {
+  configureAuth,
+  finishRemovingStoredSession,
+  getAccessToken,
+  removeStoredSession,
+} from "./client";
 import { forgetGoogleAccount } from "./google-native";
 
 export type AuthStatus = "checking" | "signedOut" | "signedIn";
@@ -48,7 +53,13 @@ export function watchAuthSession(): void {
     }
   });
 
-  void getAccessToken().then((token) => {
+  // A sign-out whose tokens could not be removed is finished first; if they
+  // still cannot be, they are not read: whoever left stays signed out.
+  const storedToken = finishRemovingStoredSession().then(
+    getAccessToken,
+    () => null,
+  );
+  void storedToken.then((token) => {
     // A sign-in that finished while this was reading wins.
     if (useAuthStore.getState().status !== "checking") return;
     useAuthStore.getState().setStatus(token ? "signedIn" : "signedOut");
@@ -73,7 +84,8 @@ export async function leaveAmbrace(
   } catch {
     // A token could not be removed from the phone. A password or Google
     // sign-in cannot be made over it (each removes the stored session first,
-    // or stops), and the count shows us if it ever happens.
+    // or stops), the next launch removes it before reading it, and the count
+    // shows us if it ever happens.
     track("sign_out_incomplete");
   }
   useAuthStore.getState().setStatus("signedOut");
