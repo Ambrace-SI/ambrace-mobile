@@ -199,7 +199,7 @@ Decided on 2026-12-05: the repo is public like the other three (so the `master-p
 Still open:
 
 1. **Minimum age and consent flow** (legal input).
-2. **Crash reporting tool:** Sentry or PostHog.
+2. **Crash reporting tool:** decided: PostHog error tracking (AMBRACE-115, [crash-reporting.md](crash-reporting.md)).
 
 ## 15. Sources
 

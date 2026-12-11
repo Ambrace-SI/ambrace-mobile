@@ -19,6 +19,7 @@ export const posthogState = {
 
 export class FakePostHog {
   capture = jest.fn();
+  captureException = jest.fn();
   register = jest.fn();
   unregister = jest.fn();
   identify = jest.fn((id: string) => {
@@ -66,6 +67,8 @@ export function freshAnalytics(
       require("@/lib/analytics/events") as typeof import("@/lib/analytics/events"),
     identity:
       require("@/lib/analytics/identity") as typeof import("@/lib/analytics/identity"),
+    privacy:
+      require("@/lib/analytics/privacy") as typeof import("@/lib/analytics/privacy"),
   };
   /* eslint-enable @typescript-eslint/no-require-imports */
 }

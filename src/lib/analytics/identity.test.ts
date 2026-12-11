@@ -103,6 +103,27 @@ describe("what PostHog keeps about a student", () => {
   });
 });
 
+describe("what error reports must not repeat (AMBRACE-115)", () => {
+  test("the student's own details are removed from errors until they sign out", () => {
+    const { identity, privacy } = freshAnalytics();
+
+    identity.identifyStudent(ME, EMAIL);
+    const text =
+      "Test Student of Example School, 1 Example Road, +910000000000, student@example.test";
+    expect(privacy.scrubPersonalText(text)).toBe(
+      "[PERSONAL] of [PERSONAL], [PERSONAL], [PHONE], [EMAIL]",
+    );
+
+    identity.forgetStudent();
+    expect(privacy.scrubPersonalText("Test Student")).toBe("Test Student");
+    // Parts of the name go on their own; the school's words do not.
+    identity.identifyStudent(ME, EMAIL);
+    expect(privacy.scrubPersonalText("Student at the School")).toBe(
+      "[PERSONAL] at the School",
+    );
+  });
+});
+
 describe("who the events belong to", () => {
   test("a student is a person: their account ID, with their details beside it", () => {
     const { identity, vendor } = freshAnalytics();

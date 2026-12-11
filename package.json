@@ -14,7 +14,8 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "doctor": "expo-doctor",
-    "icons": "node scripts/generate-icons.mjs && prettier --write src/components/ui/icon-paths.ts"
+    "icons": "node scripts/generate-icons.mjs && prettier --write src/components/ui/icon-paths.ts",
+    "eas-build-pre-install": "node scripts/eas-install-hog.mjs"
   },
   "engines": {
     "node": ">=24"

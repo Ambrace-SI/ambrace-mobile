@@ -13,6 +13,14 @@ const isDev = variant === "dev";
 
 const INK = "#0b0b10";
 
+/**
+ * Upload the JavaScript source maps to PostHog during a release build, so a
+ * crash's stack reads as file and line (AMBRACE-115). Off unless asked for:
+ * the upload needs PostHog's `hog` CLI and a key, and without them the build
+ * would fail. See docs/crash-reporting.md.
+ */
+const uploadSourceMaps = process.env.POSTHOG_UPLOAD_SOURCEMAPS === "1";
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: isDev ? "Ambrace Dev" : "Ambrace",
@@ -47,6 +55,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-secure-store",
     "expo-font",
     "expo-localization",
+    // A rebuild of the same bundle finds its map already there; that is fine.
+    ...(uploadSourceMaps
+      ? [
+          ["posthog-react-native/expo", { skipOnConflict: true }] as [
+            string,
+            object,
+          ],
+        ]
+      : []),
     [
       "react-native-audio-api",
       {
