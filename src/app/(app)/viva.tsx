@@ -305,6 +305,7 @@ export default function VivaScreen() {
         onClose={() => setReporting(false)}
         sessionId={sessionId}
         where="live"
+        live
         atSeconds={reportAt}
       />
     ) : null;

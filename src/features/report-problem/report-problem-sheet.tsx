@@ -40,6 +40,11 @@ type Props = {
    */
   where?: ProblemWhere;
   /**
+   * The viva is still running behind this sheet, so the student can carry on.
+   * Only the live screen; a viva that ended early was in the conversation too.
+   */
+  live?: boolean;
+  /**
    * How far into the viva the student was when they opened this; only the
    * live screen can say. Taken on opening, because the viva carries on while
    * the sheet is open.
@@ -67,6 +72,7 @@ export function ReportProblemSheet({
   onClose,
   sessionId,
   where: knownWhere,
+  live = false,
   atSeconds,
 }: Props) {
   const [reason, setReason] = useState<ProblemReason | null>(null);
@@ -76,7 +82,6 @@ export function ReportProblemSheet({
   // Two quick taps land before the thanks is drawn; only one report goes.
   const sending = useRef(false);
 
-  const live = knownWhere === "live";
   const ready = reason !== null && where !== null;
 
   function close() {

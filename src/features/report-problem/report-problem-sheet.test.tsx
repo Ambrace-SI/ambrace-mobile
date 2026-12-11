@@ -63,7 +63,7 @@ test("two quick taps on Send report once", async () => {
 });
 
 test("from the live screen: one reason and Send is all it takes", async () => {
-  await open({ where: "live", atSeconds: 90.4 });
+  await open({ where: "live", live: true, atSeconds: 90.4 });
 
   expect(screen.getByText(/Your viva keeps going/)).toBeTruthy();
   expect(screen.queryByText("Where was it?")).toBeNull();
@@ -80,6 +80,24 @@ test("from the live screen: one reason and Send is all it takes", async () => {
   });
   expect(screen.getByText("Thanks, we'll look into it")).toBeTruthy();
   expect(screen.getByText("You can carry on with your viva.")).toBeTruthy();
+});
+
+test("a viva that ended early: the conversation, but nothing to carry on with", async () => {
+  await open({ where: "live" });
+
+  expect(screen.queryByText(/Your viva keeps going/)).toBeNull();
+  expect(screen.queryByText("Where was it?")).toBeNull();
+
+  await fireEvent.press(screen.getByLabelText("It was rude or unkind"));
+  await fireEvent.press(sendButton());
+
+  expect(sent).toHaveBeenCalledWith("ai_content_reported", {
+    viva_session_id: SESSION,
+    reason: "inappropriate",
+    where: "live",
+  });
+  expect(screen.getByText("Thanks, we'll look into it")).toBeTruthy();
+  expect(screen.queryByText("You can carry on with your viva.")).toBeNull();
 });
 
 test("from the report: asks whether it was the conversation or the report", async () => {
