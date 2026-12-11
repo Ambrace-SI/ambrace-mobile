@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo } from "react-native";
 
 import { ThemeProvider } from "@/theme/theme";
 
@@ -35,9 +36,24 @@ test("while Google is open: keeps Google's words, is busy and cannot be tapped a
   const button = screen.getByRole("button", { name: "Continue with Google" });
   expect(button).toBeDisabled();
   expect(button).toBeBusy();
+  expect(screen.getByTestId("google-button-spinner")).toBeTruthy();
   await fireEvent.press(button);
 
   expect(onPress).not.toHaveBeenCalled();
+});
+
+test("ready or switched off: no spinner", async () => {
+  await show();
+  expect(screen.queryByTestId("google-button-spinner")).toBeNull();
+});
+
+test("while signing in: tells a screen reader once", async () => {
+  const announce = jest
+    .spyOn(AccessibilityInfo, "announceForAccessibility")
+    .mockImplementation(() => {});
+  await show({ pending: true });
+  expect(announce).toHaveBeenCalledWith("Signing in with Google");
+  announce.mockRestore();
 });
 
 test("while the email form is working: switched off", async () => {

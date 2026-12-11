@@ -13,6 +13,9 @@ const isDev = variant === "dev";
 
 const INK = "#0b0b10";
 
+/** The EAS project ambrace.si/ambrace-mobile (AMBRACE-121); not a secret. */
+const EAS_PROJECT_ID = "8c78f9ab-ab33-4ec8-96c5-9ae27d9b46b0";
+
 /**
  * Upload the JavaScript source maps to PostHog during a release build, so a
  * crash's stack reads as file and line (AMBRACE-115). Off unless asked for:
@@ -24,6 +27,7 @@ const uploadSourceMaps = process.env.POSTHOG_UPLOAD_SOURCEMAPS === "1";
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: isDev ? "Ambrace Dev" : "Ambrace",
+  owner: "ambrace.si",
   slug: "ambrace-mobile",
   version: "0.1.0",
   orientation: "portrait",
@@ -39,6 +43,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   // An over-the-air update only reaches builds whose native code matches it.
   runtimeVersion: { policy: "fingerprint" },
+  // Over-the-air updates from EAS Update. Each build listens to the channel its
+  // eas.json profile names (preview or production). An update downloads in the
+  // background at launch and is used from the next launch, so opening the app
+  // never waits on the network.
+  updates: { url: `https://u.expo.dev/${EAS_PROJECT_ID}` },
   plugins: [
     "expo-router",
     [
@@ -87,5 +96,5 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
   ],
   experiments: { typedRoutes: true },
-  extra: { appVariant: variant },
+  extra: { appVariant: variant, eas: { projectId: EAS_PROJECT_ID } },
 });

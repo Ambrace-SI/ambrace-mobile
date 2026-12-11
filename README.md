@@ -60,4 +60,4 @@ All releases are manual GitHub Actions runs. Builds happen in the EAS cloud.
 | Release Development | `master`, `Ambrace-*`             | `BUILD` a test app, or `UPDATE` test apps over the air                     |
 | Release Production  | `release` only, reviewer approval | `BUILD` and send to Play / TestFlight, or `UPDATE` store apps over the air |
 
-One-time setup: an Expo account and project (`eas init`), an `EXPO_TOKEN` secret in the `development` and `production` GitHub Environments, and store upload keys added in EAS (`eas credentials`).
+How to build, update, roll back and release, including the store app's one-time setup and Google sign-in per signing key: [docs/release-runbook.md](docs/release-runbook.md).
