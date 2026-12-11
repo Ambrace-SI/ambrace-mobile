@@ -1,4 +1,12 @@
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { useEffect } from "react";
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 import { Text } from "@/components/ui/text";
@@ -46,8 +54,10 @@ function GoogleMark({ size = 20 }: { size?: number }) {
  * beats typing an email and inventing a password.
  *
  * Google's rules keep the "G" and the approved words on the button at all
- * times, so while Google's sheet is open the button only dims, cannot be
- * pressed again, and tells a screen reader it is busy.
+ * times, so while sign-in runs the button keeps them, adds a small spinner at
+ * its end, cannot be pressed again, and tells a screen reader it is busy.
+ * The spinner matters most after Google's sheet closes: Ambrace still checks
+ * the account with the server, which can take a few seconds on a cold start.
  */
 export function GoogleButton({
   onPress,
@@ -60,6 +70,9 @@ export function GoogleButton({
 }) {
   const inactive = pending || Boolean(disabled);
   const label = "Continue with Google";
+  useEffect(() => {
+    if (pending) AccessibilityInfo.announceForAccessibility(SIGNING_IN);
+  }, [pending]);
   return (
     <Pressable
       accessibilityRole="button"
@@ -69,18 +82,27 @@ export function GoogleButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        // Google's disabled look is 38% opacity; while open it dims less.
-        {
-          opacity:
-            disabled && !pending ? 0.38 : pending ? 0.7 : pressed ? 0.8 : 1,
-        },
+        // Google's disabled look is 38% opacity. While signing in the
+        // button stays bright so the spinner is easy to see.
+        { opacity: disabled && !pending ? 0.38 : pressed ? 0.8 : 1 },
       ]}
     >
       <GoogleMark />
       <Text style={styles.label}>{label}</Text>
+      {pending ? (
+        <ActivityIndicator
+          testID="google-button-spinner"
+          color={GOOGLE_DARK.text}
+          size="small"
+          style={styles.spinner}
+        />
+      ) : null}
     </Pressable>
   );
 }
+
+/** Read out when sign-in starts, since the button's words stay the same. */
+const SIGNING_IN = "Signing in with Google";
 
 /** The line between the Google button and the email form. */
 export function OrDivider({ label = "or use your email" }: { label?: string }) {
@@ -127,6 +149,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: "center",
   },
+  // Pinned to the end so the "G" and the words never move when it appears.
+  spinner: { position: "absolute", right: spacing.lg },
   divider: {
     flexDirection: "row",
     alignItems: "center",
