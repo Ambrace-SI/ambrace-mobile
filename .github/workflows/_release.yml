@@ -59,6 +59,7 @@ jobs:
     environment: ${{ inputs.github_environment }}
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_CLI: "28.2.0"
       PROFILE: ${{ inputs.profile }}
       PLATFORM: ${{ inputs.platform }}
       MESSAGE: ${{ inputs.message }}
@@ -76,7 +77,9 @@ jobs:
           cache: npm
 
       # This job holds EXPO_TOKEN, so package install scripts are not run.
-      # eas-cli is a locked devDependency, never fetched as "latest".
+      # EAS CLI runs as eas-cli at an exact version (EAS_CLI above), never as
+      # "latest" and never as a bare `npx eas`, which would fetch an unrelated
+      # npm package named "eas". expo-doctor refuses it as a project dependency.
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
 
@@ -87,7 +90,7 @@ jobs:
         run: |
           args=(--profile "${PROFILE}" --platform "${PLATFORM}" --non-interactive --no-wait)
           if [ "${SUBMIT}" = "true" ]; then args+=(--auto-submit); fi
-          npx eas build "${args[@]}"
+          npx --yes "eas-cli@${EAS_CLI}" build "${args[@]}"
 
       # Reaches only installed builds whose native code matches this commit
       # (runtimeVersion policy "fingerprint"). If native code changed, nobody
@@ -99,5 +102,5 @@ jobs:
             echo "::error::An UPDATE needs a message saying what it changes."
             exit 1
           fi
-          npx eas update --channel "${PROFILE}" --environment "${PROFILE}" \
+          npx --yes "eas-cli@${EAS_CLI}" update --channel "${PROFILE}" --environment "${PROFILE}" \
             --platform "${PLATFORM}" --message "${MESSAGE}" --non-interactive
