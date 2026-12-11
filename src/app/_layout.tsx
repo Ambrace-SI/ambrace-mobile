@@ -26,6 +26,7 @@ import { getAccessToken } from "@/lib/auth/client";
 import { useAuthStore, watchAuthSession } from "@/lib/auth/session";
 import { readAppVariant } from "@/lib/config/env";
 import { ME_KEY } from "@/lib/hooks/use-me";
+import { useScreenTag } from "@/lib/analytics/screen";
 import { isLaunchReady, useLaunch } from "@/lib/launch/launch";
 import { ThemeProvider, useTheme } from "@/theme/theme";
 
@@ -107,6 +108,7 @@ function RootStack({ signedIn }: { signedIn: boolean }) {
   const { colors, scheme } = useTheme();
   // The launch screen is Ink in either theme, so the clock and battery stay light on it.
   const launching = !useLaunch((state) => state.done);
+  useScreenTag();
   return (
     <>
       <StatusBar style={launching || scheme === "dark" ? "light" : "dark"} />

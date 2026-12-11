@@ -23,6 +23,7 @@ import { Surface } from "@/components/ui/surface";
 import { Text } from "@/components/ui/text";
 import { Row, Tray } from "@/components/ui/tray";
 import { Dial } from "@/features/home/dial";
+import { captureError } from "@/lib/analytics/posthog";
 import { homeView } from "@/features/home/home-view";
 import { Island } from "@/features/home/selection-dock";
 import { SURFACE_LOOKS } from "@/theme/surfaces";
@@ -50,6 +51,20 @@ const SCREENS = {
 };
 type ScreenName = keyof typeof SCREENS;
 const SCREEN_NAMES = Object.keys(SCREENS) as ScreenName[];
+/**
+ * Made-up personal details in a test error, so its PostHog report shows them
+ * removed (AMBRACE-115). Nothing here belongs to a real person.
+ */
+const TEST_ERROR_TEXT =
+  "for test.student@example.test, +91 98765 43210, https://api.test/join?name=Asha";
+
+/** Thrown at the top level, outside any screen: PostHog's own handler reports it. */
+function crashTheApp() {
+  setTimeout(() => {
+    throw new Error(`Test crash ${TEST_ERROR_TEXT}`);
+  }, 0);
+}
+
 const CLASSES = [5, 6, 7, 8].map((level) => ({
   value: level,
   label: String(level),
@@ -135,6 +150,31 @@ export default function Gallery() {
                 onPress={() => setScreen(name)}
               />
             ))}
+          </View>
+        </Section>
+
+        <Section title="Crash reporting test (sends to PostHog)">
+          <Text variant="small" tone="muted">
+            Each sends a made-up email, phone and address; the report must show
+            them removed. Crash closes the app: open it again to send.
+          </Text>
+          <View style={styles.wrap}>
+            <Button
+              label="Send a test error"
+              variant="secondary"
+              compact
+              onPress={() =>
+                captureError(new Error(`Test error ${TEST_ERROR_TEXT}`), {
+                  handled_by: "gallery",
+                })
+              }
+            />
+            <Button
+              label="Crash the app"
+              variant="danger"
+              compact
+              onPress={crashTheApp}
+            />
           </View>
         </Section>
 

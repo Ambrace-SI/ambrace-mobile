@@ -8,7 +8,7 @@
 
 import PostHog from "posthog-react-native";
 
-import { scrubSecrets } from "./privacy";
+import { scrubErrorEvent, scrubSecrets } from "./privacy";
 
 export type PostHogClient = PostHog;
 
@@ -57,8 +57,21 @@ function getClient(): PostHogClient | null {
       // Screens show names, captions and reports; none of it is recorded.
       enableSessionReplay: false,
       captureAppLifecycleEvents: true,
-      // Error text can carry token addresses.
-      before_send: (event) => (event ? scrubSecrets(event) : event),
+      // Crashes and lost promises are reported by PostHog itself, with their
+      // stack (AMBRACE-115). Not the console: React logs every render error
+      // there too, and the screen's own boundary reports those once.
+      // Native crashes and ANRs are Play Console's (docs/crash-reporting.md).
+      errorTracking: {
+        autocapture: {
+          uncaughtExceptions: true,
+          unhandledRejections: true,
+          console: [],
+        },
+      },
+      // Error text can carry token addresses, and an error report can repeat
+      // personal details (`scrubErrorEvent`).
+      before_send: (event) =>
+        event ? scrubErrorEvent(scrubSecrets(event)) : event,
     });
   } catch {
     disabled = true;
@@ -285,6 +298,24 @@ export function captureEvent(
     ready.capture(eventName, cleaned as Parameters<PostHog["capture"]>[1], {
       timestamp,
     }),
+  );
+}
+
+/**
+ * Reports an error the app caught itself, with its stack. `properties` go
+ * through the same rules as an event's; the message is scrubbed on the way
+ * out (`scrubErrorEvent`).
+ */
+export function captureError(
+  error: unknown,
+  properties: Record<string, unknown> = {},
+): void {
+  const cleaned = cleanProperties(properties);
+  withPostHog((ready) =>
+    ready.captureException(
+      error,
+      cleaned as Parameters<PostHog["captureException"]>[1],
+    ),
   );
 }
 

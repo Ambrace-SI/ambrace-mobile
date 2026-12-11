@@ -1,5 +1,9 @@
 import {
+  forgetPersonalText,
   PRIVATE_CLASS,
+  rememberPersonalText,
+  scrubErrorEvent,
+  scrubPersonalText,
   scrubSecrets,
   withoutQuery,
 } from "@/lib/analytics/privacy";
@@ -97,5 +101,131 @@ describe("removing credentials", () => {
 
   test("private content is marked with the class PostHog itself honours", () => {
     expect(PRIVATE_CLASS).toBe("ph-no-capture");
+  });
+});
+
+describe("removing personal details from error text (AMBRACE-115)", () => {
+  afterEach(() => forgetPersonalText());
+
+  test.each([
+    ["Invalid email test.student@example.test", "Invalid email [EMAIL]"],
+    ["No account for A.B+c@mail.example.co.in.", "No account for [EMAIL]."],
+    ["Bad number +91 98765 43210", "Bad number [PHONE]"],
+    ["Bad number 9876543210!", "Bad number [PHONE]!"],
+    ["Call +1 (555) 123-4567 now", "Call [PHONE] now"],
+    ["Bad number +910000000000", "Bad number [PHONE]"],
+  ])("%s", (text, expected) => {
+    expect(scrubPersonalText(text)).toBe(expected);
+  });
+
+  test.each([
+    "HTTP 404 at line 42:17 on 2026-12-11 for viva 20261211093000000000-abcdef",
+    "Timed out at 2026-12-11 10:57 after 30000 ms",
+    "Could not reach 192.168.100.200 (v1.2.3)",
+    "Expired at 1765450620000",
+    "Session 3f2a9c1e-0b4d-4e6f-9a8b-7c6d5e4f3a2b closed",
+  ])("numbers that are not phone numbers stay: %s", (text) => {
+    expect(scrubPersonalText(text)).toBe(text);
+  });
+
+  test("a phone number after a date is still found", () => {
+    expect(scrubPersonalText("2026-12-11 +91 98765 43210")).toBe(
+      "2026-12-11 [PHONE]",
+    );
+  });
+
+  test("an address keeps its path and loses its query, where a name can hide", () => {
+    expect(
+      scrubPersonalText(
+        "GET https://api.test/v1/groups/join?name=Riya%20S failed",
+      ),
+    ).toBe("GET https://api.test/v1/groups/join failed");
+  });
+
+  test("the signed-in student's own details are removed wherever they appear", () => {
+    rememberPersonalText({
+      name: "Riya Sharma",
+      details: ["Example School", null, "", "+910000000000"],
+    });
+
+    expect(
+      scrubPersonalText("Cannot read riya sharma of Example School, said Riya"),
+    ).toBe("Cannot read [PERSONAL] of [PERSONAL], said [PERSONAL]");
+  });
+
+  test("a school's words alone are ordinary words and stay", () => {
+    rememberPersonalText({ details: ["The Main Public School"] });
+
+    expect(scrubPersonalText("Cannot read property 'main' of the school")).toBe(
+      "Cannot read property 'main' of the school",
+    );
+  });
+
+  test("forgetting the student stops removing their details", () => {
+    rememberPersonalText({ name: "Riya Sharma" });
+    forgetPersonalText();
+
+    expect(scrubPersonalText("Riya Sharma")).toBe("Riya Sharma");
+  });
+
+  test("very long text, which may be a pasted conversation, is cut short", () => {
+    expect(scrubPersonalText("x".repeat(2000))).toHaveLength(500);
+  });
+
+  test("only error reports are rewritten; product events are left to their own rules", () => {
+    rememberPersonalText({ name: "Riya Sharma" });
+    const exception = {
+      event: "$exception",
+      properties: {
+        $exception_list: [
+          {
+            type: "TypeError",
+            value: "Riya Sharma is not a function (riya@example.test)",
+            stacktrace: {
+              frames: [{ filename: "index.android.bundle", lineno: 1 }],
+            },
+          },
+        ],
+        screen: "/(app)/report/[id]",
+      },
+    };
+
+    expect(scrubErrorEvent(exception)).toEqual({
+      event: "$exception",
+      properties: {
+        $exception_list: [
+          {
+            type: "TypeError",
+            value: "[PERSONAL] is not a function ([EMAIL])",
+            stacktrace: {
+              frames: [{ filename: "index.android.bundle", lineno: 1 }],
+            },
+          },
+        ],
+        screen: "/(app)/report/[id]",
+      },
+    });
+    const other = { event: "signed_in", properties: { note: "Riya Sharma" } };
+    expect(scrubErrorEvent(other)).toBe(other);
+  });
+
+  test("PostHog's own properties, which link and sort a report, are never changed", () => {
+    rememberPersonalText({ name: "Dev Kumar" });
+    const properties = {
+      $exception_list: [{ type: "Error", value: "Dev failed" }],
+      $exception_steps: [{ $message: "opened Dev's report" }],
+      $session_id: "0193c5f2-1a2b-7c3d-8e4f-5a6b7c8d9e0f",
+      $app_namespace: "in.ambrace.app.dev",
+      $app_name: "Ambrace Dev",
+      screen: "/(app)/report/[id]",
+    };
+
+    expect(
+      scrubErrorEvent({ event: "$exception", properties }).properties,
+    ).toEqual({
+      ...properties,
+      $exception_list: [{ type: "Error", value: "[PERSONAL] failed" }],
+      $exception_steps: [{ $message: "opened [PERSONAL]'s report" }],
+    });
   });
 });

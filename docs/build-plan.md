@@ -79,7 +79,7 @@ Still open:
 - **Sound on a real phone.** The emulator has no usable microphone, so echo, delay, Bluetooth and phone-call interruptions are unjudged. This is the M3 go / no-go and needs a person with a phone.
 - **Sign-up, email code and password reset.** The screens open; nobody has completed them with a real mailbox yet.
 - **Google sign-in and deleting an account** wait for the backend change in section 6.
-- **Crash reporting to a service.** The app shows a recovery screen and sends an `app_crashed` event when analytics are on; a crash service (for example Sentry) needs an account first.
+- **Crash reporting to a service.** Done in AMBRACE-115 with PostHog error tracking; native crashes and ANRs stay with Play Console. See [crash-reporting.md](crash-reporting.md).
 - **M9** (accessibility pass, budgets, Maestro flows, release build) has not started.
 
 ## 4. What each pull request must have

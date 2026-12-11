@@ -11,6 +11,7 @@
 import type { Me } from "@/types/profile";
 
 import { withPostHog } from "./posthog";
+import { forgetPersonalText, rememberPersonalText } from "./privacy";
 
 /**
  * What PostHog keeps about a student. `name` and `email` are the property
@@ -74,6 +75,16 @@ function noteSent(sent: string | null): void {
  */
 export function identifyStudent(me: Me, email: string | null): void {
   const properties = personProperties(me, email);
+  // Kept on the phone only, so an error report can leave them out.
+  rememberPersonalText({
+    name: me.profile?.name,
+    details: [
+      me.profile?.school_name,
+      me.profile?.school_address,
+      me.profile?.phone_number,
+      email,
+    ],
+  });
   const sending = fingerprint(JSON.stringify([me.user_id, properties]));
 
   withPostHog((client) => {
@@ -92,5 +103,6 @@ export function identifyStudent(me: Me, email: string | null): void {
  */
 export function forgetStudent(): void {
   noteSent(null);
+  forgetPersonalText();
   withPostHog((client) => client.reset());
 }

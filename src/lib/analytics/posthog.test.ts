@@ -88,6 +88,52 @@ describe("starting PostHog", () => {
     });
   });
 
+  test("errors are caught for us: crashes and lost promises, not console noise", () => {
+    const { posthog, vendor } = freshAnalytics();
+    posthog.captureEvent("example");
+
+    expect(vendor.clients[0].options).toMatchObject({
+      errorTracking: {
+        autocapture: {
+          uncaughtExceptions: true,
+          unhandledRejections: true,
+          // React logs every render error too: one report per error.
+          console: [],
+        },
+      },
+    });
+  });
+
+  test("an error report loses personal details and credentials before it leaves", () => {
+    const { posthog, vendor, privacy } = freshAnalytics();
+    privacy.rememberPersonalText({ name: "Asha Verma" });
+    posthog.captureEvent("example");
+    const beforeSend = vendor.clients[0].options.before_send as (
+      event: unknown,
+    ) => unknown;
+
+    expect(
+      beforeSend({
+        event: "$exception",
+        properties: {
+          $exception_list: [
+            {
+              value:
+                "Asha Verma (student@example.test) failed at wss://live.test/?access_token=tok",
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      event: "$exception",
+      properties: {
+        $exception_list: [
+          { value: "[PERSONAL] ([EMAIL]) failed at wss://live.test/" },
+        ],
+      },
+    });
+  });
+
   test("every event is scrubbed on its way out", () => {
     const { posthog, vendor } = freshAnalytics();
     posthog.captureEvent("example");
@@ -97,11 +143,11 @@ describe("starting PostHog", () => {
 
     expect(
       beforeSend({
-        event: "$exception",
+        event: "voice_connection_error",
         properties: { message: "failed at wss://live.test/?access_token=tok" },
       }),
     ).toEqual({
-      event: "$exception",
+      event: "voice_connection_error",
       properties: {
         message: "failed at wss://live.test/?access_token=[REDACTED]",
       },
@@ -222,6 +268,25 @@ describe("what an event may carry", () => {
         model_name: "models/gemini-live",
       },
     ]);
+  });
+});
+
+describe("reporting a caught error", () => {
+  test("sends the error itself, with what the caller adds and nothing private", () => {
+    const { posthog, vendor } = freshAnalytics();
+    const error = new TypeError("boom");
+
+    posthog.captureError(error, { boundary: "screen", email: "x@y.test" });
+
+    expect(vendor.clients[0].captureException).toHaveBeenCalledWith(error, {
+      boundary: "screen",
+    });
+  });
+
+  test("goes nowhere when analytics are off", () => {
+    const { posthog, vendor } = freshAnalytics({});
+    posthog.captureError(new Error("boom"));
+    expect(vendor.clients).toHaveLength(0);
   });
 });
 
