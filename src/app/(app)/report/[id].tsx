@@ -159,10 +159,15 @@ export default function ReportScreen() {
               body="It ended before the conversation could be saved. Start another whenever you're ready."
               action={{ label: "Start another viva", onPress: home }}
               // A viva left because of what Ambrace said ends here too.
-              secondaryAction={{
-                label: "Report a problem with this viva",
-                onPress: () => setReporting(true),
-              }}
+              // Reports travel with analytics, so without it there is none.
+              secondaryAction={
+                analyticsOn()
+                  ? {
+                      label: "Report a problem with this viva",
+                      onPress: () => setReporting(true),
+                    }
+                  : undefined
+              }
             />
             <ReportProblemSheet
               visible={reporting}
@@ -184,25 +189,27 @@ export default function ReportScreen() {
     >
       <ReportBody session={session} feedback={session.feedback} />
       {analyticsOn() ? (
-        <FeedbackPrompt
-          sessionId={session.viva_session_id}
-          evidence={session.feedback.evidence_status}
-        />
+        <>
+          <FeedbackPrompt
+            sessionId={session.viva_session_id}
+            evidence={session.feedback.evidence_status}
+          />
+          <Button
+            variant="ghost"
+            compact
+            label="Report a problem"
+            icon={<Icon name="flag" size={20} />}
+            accessibilityHint="Tell the Ambrace team about something wrong in this viva or report"
+            onPress={() => setReporting(true)}
+            style={styles.reportProblem}
+          />
+          <ReportProblemSheet
+            visible={reporting}
+            onClose={() => setReporting(false)}
+            sessionId={session.viva_session_id}
+          />
+        </>
       ) : null}
-      <Button
-        variant="ghost"
-        compact
-        label="Report a problem"
-        icon={<Icon name="flag" size={20} />}
-        accessibilityHint="Tell the Ambrace team about something wrong in this viva or report"
-        onPress={() => setReporting(true)}
-        style={styles.reportProblem}
-      />
-      <ReportProblemSheet
-        visible={reporting}
-        onClose={() => setReporting(false)}
-        sessionId={session.viva_session_id}
-      />
     </Screen>
   );
 }

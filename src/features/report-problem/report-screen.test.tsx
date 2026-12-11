@@ -1,10 +1,11 @@
 /**
  * Where "Report a problem" sits on the report screen (AMBRACE-114): under a
  * written report, and on the empty state of a viva left before it ended.
+ * A report is a PostHog event, so with analytics off neither is offered.
  */
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import * as reportApi from "@/lib/api/report-problem";
+import { analyticsOn, track } from "@/lib/analytics/events";
 import { useVivaFeedback } from "@/lib/hooks/use-viva-result";
 import { ThemeProvider } from "@/theme/theme";
 import type { VivaSession } from "@/types/viva";
@@ -33,13 +34,15 @@ jest.mock("expo-haptics", () => ({
 jest.mock("@/lib/hooks/use-viva-result", () => ({
   useVivaFeedback: jest.fn(),
 }));
-jest.mock("@/lib/api/report-problem", () => ({
-  ...jest.requireActual("@/lib/api/report-problem"),
-  reportProblem: jest.fn(() => Promise.resolve()),
+jest.mock("@/lib/analytics/events", () => ({
+  ...jest.requireActual("@/lib/analytics/events"),
+  track: jest.fn(),
+  analyticsOn: jest.fn(() => true),
 }));
 
 const feedbackHook = jest.mocked(useVivaFeedback);
-const send = jest.mocked(reportApi.reportProblem);
+const sent = jest.mocked(track);
+const analytics = jest.mocked(analyticsOn);
 
 const session = (changes: Partial<VivaSession> = {}): VivaSession => ({
   viva_session_id: SESSION,
@@ -76,7 +79,10 @@ function showing(data: VivaSession, preparation = "ready") {
   } as unknown as ReturnType<typeof useVivaFeedback>);
 }
 
-beforeEach(() => send.mockClear());
+beforeEach(() => {
+  sent.mockClear();
+  analytics.mockReturnValue(true);
+});
 
 async function show() {
   await render(
@@ -98,10 +104,10 @@ test("a written report can be reported, as the conversation or the report", asyn
   await fireEvent.press(screen.getByRole("button", { name: "Send" }));
 
   await screen.findByText("Thanks, we'll look into it");
-  expect(send).toHaveBeenCalledWith(SESSION, {
+  expect(sent).toHaveBeenCalledWith("ai_content_reported", {
+    viva_session_id: SESSION,
     reason: "wrong",
     where: "report",
-    note: "",
   });
 });
 
@@ -118,9 +124,25 @@ test("a viva left before it ended can still be reported", async () => {
   await fireEvent.press(screen.getByRole("button", { name: "Send" }));
 
   await screen.findByText("Thanks, we'll look into it");
-  expect(send).toHaveBeenCalledWith(SESSION, {
+  expect(sent).toHaveBeenCalledWith("ai_content_reported", {
+    viva_session_id: SESSION,
     reason: "other",
     where: "live",
-    note: "",
   });
+});
+
+test("with analytics off, no report is offered that would go nowhere", async () => {
+  analytics.mockReturnValue(false);
+  showing(session());
+  await show();
+  expect(screen.queryByRole("button", { name: "Report a problem" })).toBeNull();
+});
+
+test("with analytics off, a viva left early offers no report either", async () => {
+  analytics.mockReturnValue(false);
+  showing(session({ status: "abandoned", feedback: null }), "none");
+  await show();
+  expect(
+    screen.queryByRole("button", { name: "Report a problem with this viva" }),
+  ).toBeNull();
 });

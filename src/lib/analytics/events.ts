@@ -134,6 +134,19 @@ export type ProductEvents = {
   group_invite_opened: { found: boolean };
   /** A student joined: they agreed to share results with the group's owner. */
   group_joined: Record<string, never>;
+  /**
+   * The student reported something Ambrace said (AMBRACE-114), from the live
+   * viva or its report; Google Play asks for this. Fixed choices only, never
+   * anything typed: `viva_session_id` is enough to read what was said.
+   * `at_seconds` is how far into the live viva the student opened the report.
+   * Each one is passed on to the team from PostHog
+   * (docs/ai-content-reports.md).
+   */
+  ai_content_reported: VivaSessionProperties & {
+    reason: ProblemReason;
+    where: ProblemWhere;
+    at_seconds?: number;
+  };
   /** A screen failed to draw. Only the kind of error: its message may hold personal data. */
   app_crashed: { error_name: string };
 };
@@ -144,6 +157,12 @@ export type FeedbackSubject = "session" | "report";
 export type FeedbackRating = "bad" | "fine" | "good";
 
 export type VivaSessionProperties = { viva_session_id: string };
+
+/** What a student says was wrong with something Ambrace said. */
+export type ProblemReason = "wrong" | "inappropriate" | "unsafe" | "other";
+
+/** Where it was: the live conversation, or the written report. */
+export type ProblemWhere = "live" | "report";
 
 /**
  * What a viva is about. The IDs are what charts should group by: a subject or

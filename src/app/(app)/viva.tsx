@@ -20,7 +20,11 @@ import { Text } from "@/components/ui/text";
 import { LiveCaptions } from "@/components/viva/live-captions";
 import { VoiceOrb } from "@/components/viva/voice-orb";
 import { ReportProblemSheet } from "@/features/report-problem/report-problem-sheet";
-import { track, type VivaChoiceProperties } from "@/lib/analytics/events";
+import {
+  analyticsOn,
+  track,
+  type VivaChoiceProperties,
+} from "@/lib/analytics/events";
 import { trackViva, type VivaTracking } from "@/lib/analytics/viva";
 import { abandonViva, startVivaSession } from "@/lib/api/axios";
 import { httpStatus } from "@/lib/api/errors";
@@ -105,6 +109,9 @@ export default function VivaScreen() {
   // "Report a problem" with what Ambrace said (AMBRACE-114). While it is open
   // the viva goes on, and the screen does not move away under the student.
   const [reporting, setReporting] = useState(false);
+  // How far in the viva was when the flag was tapped: it carries on while
+  // the student chooses.
+  const [reportAt, setReportAt] = useState(0);
   const liveSince = useRef<number | null>(null);
 
   const here = useRef(true);
@@ -292,15 +299,13 @@ export default function VivaScreen() {
   }
 
   const reportSheet =
-    sessionId && phase === "live" ? (
+    sessionId && phase === "live" && analyticsOn() ? (
       <ReportProblemSheet
         visible={reporting}
         onClose={() => setReporting(false)}
         sessionId={sessionId}
         where="live"
-        atSeconds={() =>
-          liveSince.current ? (Date.now() - liveSince.current) / 1000 : 0
-        }
+        atSeconds={reportAt}
       />
     ) : null;
 
@@ -478,7 +483,14 @@ export default function VivaScreen() {
               accessibilityLabel="Report a problem with what Ambrace said"
               hitSlop={4}
               android_ripple={{ color: colors.pill, borderless: true }}
-              onPress={() => setReporting(true)}
+              onPress={() => {
+                setReportAt(
+                  liveSince.current
+                    ? (Date.now() - liveSince.current) / 1000
+                    : 0,
+                );
+                setReporting(true);
+              }}
               style={styles.flag}
             >
               <Feather name="flag" size={20} color={colors.mutedForeground} />
