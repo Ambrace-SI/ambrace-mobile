@@ -36,7 +36,7 @@ jest.mock("@/lib/hooks/use-viva-result", () => ({
 }));
 jest.mock("@/lib/analytics/events", () => ({
   ...jest.requireActual("@/lib/analytics/events"),
-  track: jest.fn(),
+  track: jest.fn(() => true),
   analyticsOn: jest.fn(() => true),
 }));
 

@@ -30,7 +30,9 @@ One PostHog event, `ai_content_reported` (typed in
 
 No note and nothing typed, so nothing a student writes leaves the phone. Like
 every event, it goes to the student's PostHog person (its distinct id is the
-student's user id). A report made offline is queued on the phone and sent
+student's user id). The student is thanked unless PostHog could not start or refused
+the event; then the sheet says it couldn't send and keeps their choice. This
+is not proof of delivery. A report made offline is queued on the phone and sent
 later. PostHog does drop a batch that its server keeps refusing (after three
 retries, or on a 4xx), and the oldest events once 1,000 are waiting, so a
 report can be lost during a long PostHog outage.

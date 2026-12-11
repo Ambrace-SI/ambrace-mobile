@@ -254,6 +254,24 @@ describe("product events", () => {
     expect(() => events.track("signed_out")).not.toThrow();
     expect(vendor.clients).toHaveLength(0);
   });
+
+  test("say whether PostHog was handed them, for a screen that must know", () => {
+    const { events, vendor } = freshAnalytics();
+    expect(events.track("signed_out")).toBe(true);
+
+    vendor.clients[0].capture.mockImplementation(() => {
+      throw new Error("queue full");
+    });
+    expect(events.track("signed_out")).toBe(false);
+  });
+
+  test("are not taken when PostHog could not start", () => {
+    const { events, vendor } = freshAnalytics();
+    vendor.constructorFails = true;
+
+    expect(events.track("signed_out")).toBe(false);
+    expect(freshAnalytics({}).events.track("signed_out")).toBe(false);
+  });
 });
 
 describe("describing an error without repeating it", () => {

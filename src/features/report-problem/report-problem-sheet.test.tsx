@@ -5,7 +5,7 @@ import { ThemeProvider } from "@/theme/theme";
 
 import { ReportProblemSheet } from "./report-problem-sheet";
 
-jest.mock("@/lib/analytics/events", () => ({ track: jest.fn() }));
+jest.mock("@/lib/analytics/events", () => ({ track: jest.fn(() => true) }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -99,6 +99,22 @@ test("from the report: asks whether it was the conversation or the report", asyn
     where: "report",
   });
   expect(screen.queryByText("You can carry on with your viva.")).toBeNull();
+});
+
+test("a report PostHog did not take says so, keeps the choice, and can be sent again", async () => {
+  await open({ where: "live", atSeconds: 30 });
+  sent.mockReturnValueOnce(false);
+
+  await fireEvent.press(screen.getByLabelText("It got a fact wrong"));
+  await fireEvent.press(sendButton());
+
+  expect(screen.getByText(/We couldn't send this/)).toBeTruthy();
+  expect(screen.queryByText("Thanks, we'll look into it")).toBeNull();
+  expect(screen.getByLabelText("It got a fact wrong")).toBeSelected();
+
+  await fireEvent.press(sendButton());
+  expect(sent).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("Thanks, we'll look into it")).toBeTruthy();
 });
 
 test("Done closes the sheet, and the next report starts empty", async () => {

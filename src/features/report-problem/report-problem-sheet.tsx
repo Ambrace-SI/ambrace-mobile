@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/feedback";
 import { ChoiceChips } from "@/components/ui/chips";
 import { Sheet, SheetActions } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
@@ -54,7 +55,8 @@ type Props = {
  * told of each one from PostHog. There is no note: only fixed choices and
  * the viva's id leave the phone, and the id is enough to read what Ambrace
  * said. PostHog queues the event on the phone, so there is nothing to wait
- * for or to fail here.
+ * for. The student is thanked unless PostHog could not start or refused the
+ * event; then the choice stays, to send again.
  *
  * A student opens this having just heard something odd, maybe mid-viva, so it
  * asks as little as it can: one tap for what was wrong, one to send. Nothing
@@ -70,6 +72,7 @@ export function ReportProblemSheet({
   const [reason, setReason] = useState<ProblemReason | null>(null);
   const [where, setWhere] = useState<ProblemWhere | null>(knownWhere ?? null);
   const [sent, setSent] = useState(false);
+  const [failed, setFailed] = useState(false);
   // Two quick taps land before the thanks is drawn; only one report goes.
   const sending = useRef(false);
 
@@ -82,13 +85,14 @@ export function ReportProblemSheet({
     setReason(null);
     setWhere(knownWhere ?? null);
     setSent(false);
+    setFailed(false);
     sending.current = false;
   }
 
   function send() {
     if (!reason || !where || sending.current) return;
     sending.current = true;
-    track("ai_content_reported", {
+    const taken = track("ai_content_reported", {
       viva_session_id: sessionId,
       reason,
       where,
@@ -96,7 +100,11 @@ export function ReportProblemSheet({
         ? {}
         : { at_seconds: Math.max(0, Math.round(atSeconds)) }),
     });
-    setSent(true);
+    // Thanks only for a report PostHog took; otherwise the choice stays, to
+    // send again.
+    sending.current = taken;
+    setFailed(!taken);
+    setSent(taken);
   }
 
   if (sent) {
@@ -142,6 +150,11 @@ export function ReportProblemSheet({
             columns={2}
           />
         )}
+        {failed ? (
+          <Notice tone="danger">
+            We couldn&apos;t send this. Try again in a moment.
+          </Notice>
+        ) : null}
       </ScrollView>
       <SheetActions onCancel={close}>
         <Button label="Send" disabled={!ready} onPress={send} />

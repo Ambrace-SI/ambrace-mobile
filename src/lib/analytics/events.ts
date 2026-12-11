@@ -189,12 +189,16 @@ export function analyticsOn(): boolean {
   return readAnalyticsSettings() !== null;
 }
 
-/** Sends one product event. Does nothing when analytics are off. */
+/**
+ * Sends one product event. Does nothing when analytics are off. Says whether
+ * it was handed to PostHog without error, for the rare screen that tells the
+ * student it was sent.
+ */
 export function track<Name extends ProductEventName>(
   name: Name,
   ...[properties]: ProductEvents[Name] extends Record<string, never>
     ? []
     : [properties: ProductEvents[Name]]
-): void {
-  captureEvent(name, properties ?? {});
+): boolean {
+  return captureEvent(name, properties ?? {});
 }

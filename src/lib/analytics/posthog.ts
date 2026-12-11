@@ -66,14 +66,20 @@ function getClient(): PostHogClient | null {
   return client;
 }
 
-/** Runs `action` with PostHog when analytics is on; does nothing otherwise. */
-export function withPostHog(action: Action): void {
+/**
+ * Runs `action` with PostHog when analytics is on; does nothing otherwise.
+ * Says whether it ran to the end: false when analytics is off, PostHog could
+ * not start, or the action failed.
+ */
+export function withPostHog(action: Action): boolean {
   const ready = getClient();
-  if (!ready) return;
+  if (!ready) return false;
   try {
     action(ready);
+    return true;
   } catch {
     // Analytics must never interrupt the app.
+    return false;
   }
 }
 
@@ -262,15 +268,20 @@ function cleanProperties(
   return cleaned;
 }
 
-/** Sends one event, with anything private or oversized removed first. */
+/**
+ * Sends one event, with anything private or oversized removed first. Says
+ * whether it was handed to PostHog without error. That is not proof it was
+ * queued (PostHog can still drop it quietly, or fail after it starts up), and
+ * it is not delivery: PostHog sends its queue later.
+ */
 export function captureEvent(
   eventName: string,
   properties: Record<string, unknown> = {},
-): void {
+): boolean {
   const cleaned = cleanProperties(properties);
   // Stamped now, so an event held while PostHog loads keeps its real time.
   const timestamp = new Date();
-  withPostHog((ready) =>
+  return withPostHog((ready) =>
     ready.capture(eventName, cleaned as Parameters<PostHog["capture"]>[1], {
       timestamp,
     }),
