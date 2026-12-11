@@ -25,6 +25,7 @@ const ICONS = [
   "edit_square",
   // The package files this one under its other name.
   "expand_more=keyboard_arrow_down",
+  "flag",
   "group_add",
   "groups",
   "help",
