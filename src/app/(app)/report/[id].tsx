@@ -11,6 +11,7 @@ import { Screen, TopBar } from "@/components/ui/screen";
 import { Surface } from "@/components/ui/surface";
 import { Text } from "@/components/ui/text";
 import { Tray } from "@/components/ui/tray";
+import { ReportProblemSheet } from "@/features/report-problem/report-problem-sheet";
 import {
   analyticsOn,
   track,
@@ -53,6 +54,8 @@ export default function ReportScreen() {
   } = useVivaFeedback(id, (attempts) =>
     track("feedback_failed", { viva_session_id: id, attempts }),
   );
+  // "Report a problem" with something Ambrace said (AMBRACE-114).
+  const [reporting, setReporting] = useState(false);
 
   // Once per report opened, when there is something to count.
   const feedback = session?.feedback ?? null;
@@ -150,11 +153,29 @@ export default function ReportScreen() {
             action={{ label: "Try again", onPress: retry }}
           />
         ) : (
-          <StatePanel
-            title="There's no report for this viva"
-            body="It ended before the conversation could be saved. Start another whenever you're ready."
-            action={{ label: "Start another viva", onPress: home }}
-          />
+          <>
+            <StatePanel
+              title="There's no report for this viva"
+              body="It ended before the conversation could be saved. Start another whenever you're ready."
+              action={{ label: "Start another viva", onPress: home }}
+              // A viva left because of what Ambrace said ends here too.
+              // Reports travel with analytics, so without it there is none.
+              secondaryAction={
+                analyticsOn()
+                  ? {
+                      label: "Report a problem with this viva",
+                      onPress: () => setReporting(true),
+                    }
+                  : undefined
+              }
+            />
+            <ReportProblemSheet
+              visible={reporting}
+              onClose={() => setReporting(false)}
+              sessionId={session.viva_session_id}
+              where="live"
+            />
+          </>
         )}
       </Frame>
     );
@@ -168,10 +189,26 @@ export default function ReportScreen() {
     >
       <ReportBody session={session} feedback={session.feedback} />
       {analyticsOn() ? (
-        <FeedbackPrompt
-          sessionId={session.viva_session_id}
-          evidence={session.feedback.evidence_status}
-        />
+        <>
+          <FeedbackPrompt
+            sessionId={session.viva_session_id}
+            evidence={session.feedback.evidence_status}
+          />
+          <Button
+            variant="ghost"
+            compact
+            label="Report a problem"
+            icon={<Icon name="flag" size={20} />}
+            accessibilityHint="Tell the Ambrace team about something wrong in this viva or report"
+            onPress={() => setReporting(true)}
+            style={styles.reportProblem}
+          />
+          <ReportProblemSheet
+            visible={reporting}
+            onClose={() => setReporting(false)}
+            sessionId={session.viva_session_id}
+          />
+        </>
       ) : null}
     </Screen>
   );
@@ -456,6 +493,7 @@ function FeedbackPrompt({
 }
 
 const styles = StyleSheet.create({
+  reportProblem: { alignSelf: "center" },
   body: { gap: spacing.lg },
   head: { gap: spacing.xs },
   overview: { fontSize: 17, lineHeight: 26 },

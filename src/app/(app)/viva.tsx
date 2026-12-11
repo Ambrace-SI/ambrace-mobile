@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useKeepAwake } from "expo-keep-awake";
 import { type Href, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   BackHandler,
   Linking,
@@ -19,7 +19,12 @@ import { ConfirmSheet } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { LiveCaptions } from "@/components/viva/live-captions";
 import { VoiceOrb } from "@/components/viva/voice-orb";
-import { track, type VivaChoiceProperties } from "@/lib/analytics/events";
+import { ReportProblemSheet } from "@/features/report-problem/report-problem-sheet";
+import {
+  analyticsOn,
+  track,
+  type VivaChoiceProperties,
+} from "@/lib/analytics/events";
 import { trackViva, type VivaTracking } from "@/lib/analytics/viva";
 import { abandonViva, startVivaSession } from "@/lib/api/axios";
 import { httpStatus } from "@/lib/api/errors";
@@ -101,6 +106,13 @@ export default function VivaScreen() {
   // Set while the microphone still has to be allowed; nothing starts before.
   const [micAsk, setMicAsk] = useState<"explain" | "blocked" | null>(null);
   const waiting = useRef<(() => void) | null>(null);
+  // "Report a problem" with what Ambrace said (AMBRACE-114). While it is open
+  // the viva goes on, and the screen does not move away under the student.
+  const [reporting, setReporting] = useState(false);
+  // How far in the viva was when the flag was tapped: it carries on while
+  // the student chooses.
+  const [reportAt, setReportAt] = useState(0);
+  const liveSince = useRef<number | null>(null);
 
   const here = useRef(true);
   const begun = useRef(false);
@@ -205,25 +217,27 @@ export default function VivaScreen() {
     session.setSessionData(response);
     // Asks for the microphone, then connects.
     const running = session.initializeSession();
+    liveSince.current = Date.now();
     setPhase("live");
     await running.catch(() => {});
   }
 
   // A finished viva goes straight to its report. `replace`: Back from the
   // report should not land on a finished call.
+  // A report being written finishes first.
   useEffect(() => {
-    if (moment !== "completed") return;
+    if (moment !== "completed" || reporting) return;
     refreshLists(queryClient);
     if (sessionId) router.replace(reportPath(sessionId) as Href);
-  }, [moment, queryClient, router, sessionId]);
+  }, [moment, queryClient, router, sessionId, reporting]);
 
   // The engine gave the viva up (cancelled, or it could not go on): home,
   // taking the reason along.
   useEffect(() => {
-    if (moment !== "leaving") return;
+    if (moment !== "leaving" || reporting) return;
     if (error) useVivaLaunch.getState().setLastError(error);
     router.back();
-  }, [moment, error, router]);
+  }, [moment, error, router, reporting]);
 
   useEffect(() => {
     if (over) logVoiceSummary("viva over");
@@ -284,6 +298,27 @@ export default function VivaScreen() {
     }
   }
 
+  const reportSheet =
+    sessionId && phase === "live" && analyticsOn() ? (
+      <ReportProblemSheet
+        visible={reporting}
+        onClose={() => setReporting(false)}
+        sessionId={sessionId}
+        where="live"
+        live
+        atSeconds={reportAt}
+      />
+    ) : null;
+
+  // The sheet sits beside the screen, in the same place whether the viva is
+  // on or has just ended, so a report being written survives the change.
+  const withReportSheet = (screen: ReactNode) => (
+    <>
+      {screen}
+      {reportSheet}
+    </>
+  );
+
   const selection = launch ? launchSelection(launch) : null;
   const scope = selection
     ? `${selection.subject_name} · ${selection.chapters[0].name}`
@@ -334,7 +369,7 @@ export default function VivaScreen() {
   }
 
   if (ended) {
-    return (
+    return withReportSheet(
       <Screen scroll={false}>
         {moment === "completed" ? (
           <StatePanel
@@ -369,11 +404,11 @@ export default function VivaScreen() {
             action={{ label: "Back to home", onPress: () => router.back() }}
           />
         )}
-      </Screen>
+      </Screen>,
     );
   }
 
-  return (
+  return withReportSheet(
     <Screen
       scroll={false}
       footer={
@@ -433,9 +468,36 @@ export default function VivaScreen() {
       }
     >
       <View style={styles.header}>
-        <Text variant="small" tone="muted" numberOfLines={1}>
-          {scope}
-        </Text>
+        <View style={styles.headerRow}>
+          <Text
+            variant="small"
+            tone="muted"
+            numberOfLines={1}
+            style={styles.scope}
+          >
+            {scope}
+          </Text>
+          {reportSheet ? (
+            // Top corner, away from the thumb and the two live controls.
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Report a problem with what Ambrace said"
+              hitSlop={4}
+              android_ripple={{ color: colors.pill, borderless: true }}
+              onPress={() => {
+                setReportAt(
+                  liveSince.current
+                    ? (Date.now() - liveSince.current) / 1000
+                    : 0,
+                );
+                setReporting(true);
+              }}
+              style={styles.flag}
+            >
+              <Feather name="flag" size={20} color={colors.mutedForeground} />
+            </Pressable>
+          ) : null}
+        </View>
         {phase === "live" ? (
           <SessionClock onTimeLimit={requestConclusion} />
         ) : null}
@@ -502,7 +564,7 @@ export default function VivaScreen() {
           void end();
         }}
       />
-    </Screen>
+    </Screen>,
   );
 }
 
@@ -573,6 +635,15 @@ const MUTE_SIZE = 76;
 
 const styles = StyleSheet.create({
   header: { gap: spacing.sm },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  scope: { flex: 1 },
+  flag: {
+    width: 44,
+    height: 44,
+    marginVertical: -spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   clock: { gap: spacing.xs },
   clockWords: { fontVariant: ["tabular-nums"] },
   track: { height: 3, borderRadius: 2, overflow: "hidden" },
