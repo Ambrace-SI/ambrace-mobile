@@ -36,8 +36,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: "./assets/images/icon.png",
   android: {
     package: isDev ? "in.ambrace.app.dev" : "in.ambrace.app",
+    // Android crops the adaptive icon to the launcher's shape and shows only
+    // the middle two thirds, so this layer is the logo kit's maskable icon
+    // (mark at 47% of the width, inside the safe zone) rather than icon.png.
     adaptiveIcon: {
-      foregroundImage: "./assets/images/icon.png",
+      foregroundImage: "./assets/images/adaptive-icon.png",
       backgroundColor: INK,
     },
   },
