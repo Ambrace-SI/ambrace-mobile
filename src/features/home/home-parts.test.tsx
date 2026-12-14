@@ -137,22 +137,58 @@ describe("PickerSheet", () => {
 });
 
 describe("LanguageMenu", () => {
-  it("offers English and shows the others as coming soon", async () => {
+  const menu = async (value: "en" | "hi" | "hinglish") => {
+    const onChoose = jest.fn();
     const onClose = jest.fn();
     await render(
       <ThemeProvider>
-        <LanguageMenu visible onClose={onClose} />
+        <LanguageMenu
+          visible
+          value={value}
+          onChoose={onChoose}
+          onClose={onClose}
+        />
       </ThemeProvider>,
     );
+    return { onChoose, onClose };
+  };
+
+  it("offers all three languages and marks the saved one", async () => {
+    await menu("hi");
+    for (const name of [
+      "English, Questions and answers in English",
+      "हिंदी, सवाल और जवाब हिंदी में",
+      "Hinglish, Hindi and English, mixed",
+    ]) {
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+    }
     expect(
-      screen.getByRole("button", { name: "Hinglish, coming soon" }),
-    ).toBeDisabled();
+      screen.getByRole("button", { name: "हिंदी, सवाल और जवाब हिंदी में" }),
+    ).toBeSelected();
+    expect(screen.queryByText("Soon")).toBeNull();
+  });
+
+  it("choosing another language saves it and closes", async () => {
+    const { onChoose, onClose } = await menu("en");
+
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: "Hinglish, Hindi and English, mixed",
+      }),
+    );
+    expect(onChoose).toHaveBeenCalledWith("hinglish");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("choosing the saved language only closes", async () => {
+    const { onChoose, onClose } = await menu("en");
 
     await fireEvent.press(
       screen.getByRole("button", {
         name: "English, Questions and answers in English",
       }),
     );
+    expect(onChoose).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -7,11 +7,13 @@ import {
   BOARDS,
   MAX_CLASS_LEVEL,
   MIN_CLASS_LEVEL,
+  DEFAULT_LANGUAGE,
   isEducator,
   type AccountType,
   type Board,
   type Profile,
   type ProfileUpdate,
+  type VivaLanguage,
 } from "@/types/profile";
 
 /**
@@ -52,6 +54,7 @@ export type ProfileDraft = {
   board: Board | null;
   schoolName: string;
   schoolAddress: string;
+  preferredLanguage: VivaLanguage;
 };
 
 export const EMPTY_DRAFT: ProfileDraft = {
@@ -63,6 +66,7 @@ export const EMPTY_DRAFT: ProfileDraft = {
   board: null,
   schoolName: "",
   schoolAddress: "",
+  preferredLanguage: DEFAULT_LANGUAGE,
 };
 
 /** A saved number split into its country and the rest, for editing. */
@@ -84,6 +88,7 @@ export function draftFromProfile(profile: Profile): ProfileDraft {
     board: profile.board,
     schoolName: profile.school_name ?? "",
     schoolAddress: profile.school_address ?? "",
+    preferredLanguage: profile.preferred_language ?? DEFAULT_LANGUAGE,
   };
 }
 
@@ -182,6 +187,7 @@ function requiredFields(draft: ProfileDraft): ProfileUpdate {
     phone_number,
     account_type: "student",
     class_level: draft.classLevel,
+    preferred_language: draft.preferredLanguage,
   };
 }
 
@@ -204,6 +210,15 @@ export function toProfileUpdate(
     school_name: blankToNull(draft.schoolName),
     school_address: blankToNull(draft.schoolAddress),
   };
+}
+
+/** A saved profile sent back unchanged, apart from the language. */
+export function withLanguage(
+  profile: Profile,
+  language: VivaLanguage,
+): ProfileUpdate {
+  const draft = { ...draftFromProfile(profile), preferredLanguage: language };
+  return toProfileUpdate(draft, { includeOptional: true });
 }
 
 /** A first guess at the name from the sign-in account, so nobody retypes it. */

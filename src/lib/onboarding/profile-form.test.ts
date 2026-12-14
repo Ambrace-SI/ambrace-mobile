@@ -15,6 +15,7 @@ import {
   toProfileUpdate,
   validateOptional,
   validateRequired,
+  withLanguage,
   type ProfileDraft,
 } from "@/lib/onboarding/profile-form";
 
@@ -91,7 +92,7 @@ describe("the optional details", () => {
 });
 
 describe("what is sent to the API", () => {
-  test("the first step sends only the name and class, trimmed", () => {
+  test("the first step sends only the name, class and language, trimmed", () => {
     expect(
       toProfileUpdate(draft({ name: "  Asha Rao  ", board: "CBSE" }), {
         includeOptional: false,
@@ -101,7 +102,16 @@ describe("what is sent to the API", () => {
       phone_number: "+919876543210",
       account_type: "student",
       class_level: 9,
+      preferred_language: "en",
     });
+  });
+
+  test("a student who picks Hinglish has it sent with the required details", () => {
+    expect(
+      toProfileUpdate(draft({ preferredLanguage: "hinglish" }), {
+        includeOptional: false,
+      }).preferred_language,
+    ).toBe("hinglish");
   });
 
   test("the second step sends everything, with blanks as null", () => {
@@ -115,6 +125,7 @@ describe("what is sent to the API", () => {
       phone_number: "+919876543210",
       account_type: "student",
       class_level: 9,
+      preferred_language: "en",
       board: "ICSE",
       school_name: null,
       school_address: "Pune",
@@ -202,6 +213,7 @@ describe("a saved profile, opened for editing", () => {
     board: "CBSE" as const,
     school_name: "DPS",
     school_address: "12 MG Road",
+    preferred_language: "hi" as const,
     created_at: "2026-11-21T10:00:00Z",
     updated_at: "2026-11-21T10:00:00Z",
   };
@@ -216,6 +228,7 @@ describe("a saved profile, opened for editing", () => {
       board: "CBSE",
       schoolName: "DPS",
       schoolAddress: "12 MG Road",
+      preferredLanguage: "hi",
     });
   });
 
@@ -240,6 +253,20 @@ describe("a saved profile, opened for editing", () => {
       phone_number: "+919876543210",
       account_type: "student",
       class_level: 9,
+      preferred_language: "hi",
+      board: "CBSE",
+      school_name: "DPS",
+      school_address: "12 MG Road",
+    });
+  });
+
+  test("changing the language sends the rest back unchanged", () => {
+    expect(withLanguage(SAVED, "hinglish")).toEqual({
+      name: "Asha Rao",
+      phone_number: "+919876543210",
+      account_type: "student",
+      class_level: 9,
+      preferred_language: "hinglish",
       board: "CBSE",
       school_name: "DPS",
       school_address: "12 MG Road",
@@ -278,6 +305,7 @@ describe("the WhatsApp number", () => {
       board: null,
       school_name: null,
       school_address: null,
+      preferred_language: "en" as const,
       created_at: "2026-11-21T10:00:00Z",
       updated_at: "2026-11-21T10:00:00Z",
     });
@@ -307,6 +335,7 @@ describe("the WhatsApp number", () => {
       board: null,
       school_name: null,
       school_address: null,
+      preferred_language: "en" as const,
       created_at: "2026-11-21T10:00:00Z",
       updated_at: "2026-11-21T10:00:00Z",
     };

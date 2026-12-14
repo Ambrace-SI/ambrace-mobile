@@ -52,6 +52,7 @@ import { describeStartError } from "@/lib/viva/start-error";
 import { logVoiceSummary } from "@/lib/viva/voice-summary";
 import { useTheme } from "@/theme/theme";
 import { spacing } from "@/theme/tokens";
+import { DEFAULT_LANGUAGE } from "@/types/profile";
 import {
   DEFAULT_VOICE,
   MicrophoneState,
@@ -171,6 +172,7 @@ export default function VivaScreen() {
 
   async function begin(taken: VivaLaunch, name: string) {
     const selection = launchSelection(taken);
+    const language = me?.profile?.preferred_language ?? DEFAULT_LANGUAGE;
     const chapter = selection.chapters[0];
     const choice: VivaChoiceProperties = {
       class_level: selection.class_level,
@@ -180,6 +182,7 @@ export default function VivaScreen() {
       chapter: chapter.name,
       topic_count: chapter.topics.length,
       voice: DEFAULT_VOICE,
+      language,
     };
     track("viva_requested", choice);
 
@@ -191,11 +194,12 @@ export default function VivaScreen() {
       response =
         taken.kind === "practice"
           ? await startVivaSession(
-              mapVivaRequest(name, DEFAULT_VOICE, selection),
+              mapVivaRequest(name, DEFAULT_VOICE, selection, language),
             )
           : await startAssignment(
               taken.assignment.group_id,
               taken.assignment.assignment_id,
+              language,
             );
     } catch (failure) {
       track("viva_start_failed", {

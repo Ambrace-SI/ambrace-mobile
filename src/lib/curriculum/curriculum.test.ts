@@ -373,8 +373,9 @@ test("request includes catalog identity and one chapter without difficulty", () 
     value: "Testing lemon juice",
   });
   const context = getCurriculumSelection(state)!;
-  const request = mapVivaRequest(" Student ", "Puck", context);
+  const request = mapVivaRequest(" Student ", "Puck", context, "hinglish");
   assert.equal(request.student_name, "Student");
+  assert.equal(request.language, "hinglish");
   assert.equal(request.voice_name, "Puck");
   assert.equal(request.class_level, "7");
   assert.deepEqual(request.curriculum_selection, context);

@@ -9,17 +9,24 @@ import { Icon } from "@/components/ui/icon";
 import { IconKey } from "@/components/ui/icon-key";
 import { Keycap } from "@/components/ui/keycap";
 import { Text } from "@/components/ui/text";
+import { track } from "@/lib/analytics/events";
 import { VIVA_PATH } from "@/lib/auth/routes";
-import { useMe } from "@/lib/hooks/use-me";
+import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
+import { withLanguage } from "@/lib/onboarding/profile-form";
 import { useVivaLaunch } from "@/lib/viva/launch";
 import { useTheme } from "@/theme/theme";
 import { fonts, radius, spacing } from "@/theme/tokens";
-import type { Profile } from "@/types/profile";
+import {
+  DEFAULT_LANGUAGE,
+  languageOf,
+  type Profile,
+  type VivaLanguage,
+} from "@/types/profile";
 
 import { AppDrawer } from "./app-drawer";
 import { Dial, DIAL_MAX, DIAL_MIN } from "./dial";
 import { firstNameOf, homeView, type Step, teacherChipText } from "./home-view";
-import { CURRENT_LANGUAGE, LanguageMenu } from "./language-menu";
+import { LanguageMenu } from "./language-menu";
 import { PickerSheet } from "./picker-sheet";
 import { SelectionDock } from "./selection-dock";
 import { useHomeSelection } from "./use-home-selection";
@@ -61,6 +68,17 @@ function Home({
   const lastError = useVivaLaunch((state) => state.lastError);
   const [menuOpen, setMenuOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const saveLanguage = useSaveProfile();
+  // The choice shows at once; the saved profile catches up.
+  const language = languageOf(
+    saveLanguage.isPending && saveLanguage.variables?.preferred_language
+      ? saveLanguage.variables.preferred_language
+      : (profile.preferred_language ?? DEFAULT_LANGUAGE),
+  );
+  const chooseLanguage = (choice: VivaLanguage) => {
+    track("language_changed", { language: choice });
+    saveLanguage.mutate(withLanguage(profile, choice));
+  };
   const [step, setStep] = useState<Step | null>(null);
   const menuKey = useRef<ComponentRef<typeof View>>(null);
 
@@ -134,7 +152,7 @@ function Home({
             ) : null}
           </View>
           <Keycap
-            accessibilityLabel={`Ambrace speaks: ${CURRENT_LANGUAGE.label}`}
+            accessibilityLabel={`Ambrace speaks: ${language.label}`}
             onPress={() => setLanguageOpen(true)}
             style={styles.language}
           >
@@ -143,12 +161,18 @@ function Home({
               maxFontSizeMultiplier={MAX_TEXT_SCALE}
               style={styles.keyLabel}
             >
-              {CURRENT_LANGUAGE.label}
+              {language.label}
             </Text>
             <Icon name="expand_more" size={18} color={colors.mutedForeground} />
           </Keycap>
         </View>
 
+        {saveLanguage.isError ? (
+          <Notice tone="danger" onDismiss={() => saveLanguage.reset()}>
+            We couldn&apos;t change the language. Check your connection and try
+            again.
+          </Notice>
+        ) : null}
         {lastError ? (
           <Notice
             tone="danger"
@@ -267,6 +291,8 @@ function Home({
       />
       <LanguageMenu
         visible={languageOpen}
+        value={language.id}
+        onChoose={chooseLanguage}
         onClose={() => setLanguageOpen(false)}
       />
     </AppDrawer>

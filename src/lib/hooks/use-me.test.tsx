@@ -31,6 +31,7 @@ const SAVED: Me = {
     board: null,
     school_name: null,
     school_address: null,
+    preferred_language: "en" as const,
     created_at: "2026-11-21T10:00:00Z",
     updated_at: "2026-11-21T10:00:00Z",
   },
