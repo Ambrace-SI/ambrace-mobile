@@ -29,7 +29,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: isDev ? "Ambrace Dev" : "Ambrace",
   owner: "ambrace.si",
   slug: "ambrace-mobile",
-  version: "0.1.0",
+  version: "0.0.1",
   orientation: "portrait",
   scheme: isDev ? "ambrace-dev" : "ambrace",
   userInterfaceStyle: "automatic",
