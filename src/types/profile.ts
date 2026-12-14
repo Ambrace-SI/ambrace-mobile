@@ -39,6 +39,27 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   teacher: "Teacher",
 };
 
+/** The languages Ambrace talks in, as the backend's VivaLanguage names them. */
+export type VivaLanguage = "en" | "hi" | "hinglish";
+
+export const DEFAULT_LANGUAGE: VivaLanguage = "en";
+
+/** Each language in its own words, so a student finds theirs at a glance. */
+export const LANGUAGES: readonly {
+  id: VivaLanguage;
+  label: string;
+  detail: string;
+}[] = [
+  { id: "en", label: "English", detail: "Questions and answers in English" },
+  { id: "hi", label: "हिंदी", detail: "सवाल और जवाब हिंदी में" },
+  { id: "hinglish", label: "Hinglish", detail: "Hindi and English, mixed" },
+];
+
+/** The entry for a saved language, or English if the id is not one we know. */
+export function languageOf(id: VivaLanguage) {
+  return LANGUAGES.find((language) => language.id === id) ?? LANGUAGES[0];
+}
+
 export type Profile = {
   name: string;
   /** E.164, e.g. "+919876543210". Null only on accounts from before it was required. */
@@ -49,6 +70,8 @@ export type Profile = {
   board: Board | null;
   school_name: string | null;
   school_address: string | null;
+  /** The language Ambrace leads conversations in. */
+  preferred_language: VivaLanguage;
   created_at: string;
   updated_at: string;
 };
@@ -67,6 +90,8 @@ export type ProfileUpdate = {
   board?: Board | null;
   school_name?: string | null;
   school_address?: string | null;
+  /** Left out keeps the saved language. */
+  preferred_language?: VivaLanguage;
 };
 
 export type Me = {

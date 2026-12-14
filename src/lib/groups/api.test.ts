@@ -36,9 +36,9 @@ describe("the groups client calls the documented routes", () => {
     [listAssigned, [], "get", ["/api/v1/groups/assigned"]],
     [
       startAssignment,
-      ["g1", "a1"],
+      ["g1", "a1", "hi"],
       "post",
-      ["/api/v1/groups/g1/assignments/a1/start"],
+      ["/api/v1/groups/g1/assignments/a1/start", { language: "hi" }],
     ],
   ] as const)("%p", async (route, args, method, expected) => {
     const call = route as (...a: unknown[]) => Promise<unknown>;
@@ -57,12 +57,13 @@ describe("the groups client calls the documented routes", () => {
   test("codes and ids are escaped, so none can change the route", async () => {
     await previewInvite("a/b?c");
     await leaveGroup("g 1");
-    await startAssignment("g/1", "a 1");
+    await startAssignment("g/1", "a 1", "en");
 
     expect(client.get).toHaveBeenCalledWith("/api/v1/groups/invite/a%2Fb%3Fc");
     expect(client.delete).toHaveBeenCalledWith("/api/v1/groups/joined/g%201");
     expect(client.post).toHaveBeenCalledWith(
       "/api/v1/groups/g%2F1/assignments/a%201/start",
+      { language: "en" },
     );
   });
 

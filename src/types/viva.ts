@@ -2,6 +2,8 @@
  * TypeScript type definitions for the Viva Examination System
  */
 
+import type { VivaLanguage } from "@/types/profile";
+
 import type { CurriculumSelection } from "../lib/curriculum/types";
 
 /** Backend start payload: the resolved selection defines scope; topic is the readable session label. */
@@ -15,6 +17,8 @@ export interface VivaStartRequest {
   voice_name?: string;
   enable_thinking?: boolean;
   thinking_budget?: number;
+  /** The language Ambrace leads in. Left out, the server uses English. */
+  language?: VivaLanguage;
 }
 
 export interface VivaStartResponse {

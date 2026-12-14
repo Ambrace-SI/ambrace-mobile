@@ -14,7 +14,7 @@
  * student is lives on their PostHog person (`identity.ts`), not on events.
  */
 
-import type { AccountType } from "@/types/profile";
+import type { AccountType, VivaLanguage } from "@/types/profile";
 
 import { captureEvent, readAnalyticsSettings } from "./posthog";
 
@@ -41,7 +41,11 @@ export type ProductEvents = {
     account_type: AccountType;
     /** A student's class; null for teachers. */
     class_level: number | null;
+    /** A student's preferred language; null for teachers. */
+    language: VivaLanguage | null;
   };
+  /** A student picked another language from the Home language key. */
+  language_changed: { language: VivaLanguage };
   /** The optional part was saved too, rather than skipped. */
   onboarding_extras_saved: { board: string | null; has_school: boolean };
 
@@ -177,6 +181,7 @@ export type VivaChoiceProperties = {
   /** How many topics were picked; 0 means the whole chapter. */
   topic_count: number;
   voice: string;
+  language: VivaLanguage;
 };
 
 export type ProductEventName = keyof ProductEvents;

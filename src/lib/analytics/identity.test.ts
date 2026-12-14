@@ -18,6 +18,7 @@ const ME: Me = {
     board: "CBSE",
     school_name: "Example School",
     school_address: "1 Example Road",
+    preferred_language: "en",
     created_at: "2026-11-21T10:00:00Z",
     updated_at: "2026-11-21T10:00:00Z",
   },

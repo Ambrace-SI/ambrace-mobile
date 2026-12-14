@@ -39,19 +39,25 @@ import {
   BOARD_LABELS,
   BOARDS,
   CLASS_LEVELS,
+  LANGUAGES,
   type Me,
 } from "@/types/profile";
 
-type Step = "who" | "name" | "phone" | "class" | "board" | "school";
+type Step =
+  "who" | "name" | "phone" | "class" | "language" | "board" | "school";
 
-/** One question per screen. Board and school are optional and come last. */
+/**
+ * One question per screen. Board and school are optional and come last. The
+ * language has an answer already (English), so it is saved with the required
+ * details and is never lost to a skipped optional step.
+ */
 const STEPS: Record<AccountType, Step[]> = {
-  student: ["who", "name", "phone", "class", "board", "school"],
+  student: ["who", "name", "phone", "class", "language", "board", "school"],
   teacher: ["who", "name", "phone"],
 };
 /** The answer that completes the required details, which are saved there. */
 const LAST_REQUIRED: Record<AccountType, Step> = {
-  student: "class",
+  student: "language",
   teacher: "phone",
 };
 
@@ -174,6 +180,7 @@ export default function OnboardingScreen() {
       track("onboarding_completed", {
         account_type: draft.accountType,
         class_level: student ? draft.classLevel : null,
+        language: student ? draft.preferredLanguage : null,
       });
     } else {
       track("onboarding_extras_saved", {
@@ -205,6 +212,10 @@ export default function OnboardingScreen() {
     class: [
       "Which class are you in?",
       "Ambrace asks from your class's syllabus.",
+    ],
+    language: [
+      "Which language should we talk in?",
+      "Ambrace will talk with you in this language. You can mix Hindi and English while you answer, and change it anytime from Home.",
     ],
     board: [
       "Which board do you follow?",
@@ -335,6 +346,28 @@ export default function OnboardingScreen() {
             onChange={(classLevel) => patch({ classLevel })}
             error={errors.classLevel}
           />
+        ) : step === "language" ? (
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={title}
+            style={styles.languages}
+          >
+            {LANGUAGES.map((language) => {
+              const selected = draft.preferredLanguage === language.id;
+              return (
+                <OptionKey
+                  key={language.id}
+                  title={language.label}
+                  subtitle={language.detail}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${language.label}, ${language.detail}`}
+                  selected={selected}
+                  haptic
+                  onPress={() => patch({ preferredLanguage: language.id })}
+                />
+              );
+            })}
+          </View>
         ) : step === "board" ? (
           <ChoiceChips
             large
@@ -418,6 +451,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.headingLight, fontSize: 30, lineHeight: 38 },
   answer: { gap: spacing.md },
   who: { minHeight: 88 },
+  languages: { gap: spacing.sm },
   well: {
     width: 48,
     height: 48,
