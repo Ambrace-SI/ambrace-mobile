@@ -69,13 +69,18 @@ function Home({
   const [menuOpen, setMenuOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const saveLanguage = useSaveProfile();
-  // The choice shows at once; the saved profile catches up.
+  // While a new language is being saved, the profile still holds the old one,
+  // and a viva reads its language from the profile. So until the save lands,
+  // the key takes no second choice (two saves could finish out of order) and
+  // Start waits. The choice itself shows at once.
+  const savingLanguage = saveLanguage.isPending;
   const language = languageOf(
-    saveLanguage.isPending && saveLanguage.variables?.preferred_language
+    savingLanguage && saveLanguage.variables?.preferred_language
       ? saveLanguage.variables.preferred_language
       : (profile.preferred_language ?? DEFAULT_LANGUAGE),
   );
   const chooseLanguage = (choice: VivaLanguage) => {
+    if (savingLanguage) return;
     track("language_changed", { language: choice });
     saveLanguage.mutate(withLanguage(profile, choice));
   };
@@ -110,6 +115,8 @@ function Home({
       openStep(setup.subject ? "chapter" : "subject");
       return;
     }
+    // Every way in (the dock and the picker) comes through here.
+    if (savingLanguage) return;
     setStep(null);
     useVivaLaunch.getState().setLastError(null);
     useVivaLaunch.getState().setLaunch(launch);
@@ -153,6 +160,7 @@ function Home({
           </View>
           <Keycap
             accessibilityLabel={`Ambrace speaks: ${language.label}`}
+            disabled={savingLanguage}
             onPress={() => setLanguageOpen(true)}
             style={styles.language}
           >
@@ -276,7 +284,7 @@ function Home({
         <SelectionDock
           keys={view.keys}
           onKey={openStep}
-          canStart={home.launch !== null}
+          canStart={home.launch !== null && !savingLanguage}
           startLabel={view.startLabel}
           onStart={start}
         />
