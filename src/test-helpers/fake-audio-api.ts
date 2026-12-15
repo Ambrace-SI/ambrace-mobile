@@ -34,6 +34,8 @@ export const audioApi = {
    * mode disconnects a stream while it is still starting.
    */
   outputStartFailures: 0,
+  /** How many of the next outputs throw while their source is created. */
+  outputSetupFailures: 0,
   /** A lost output cannot be resumed either, so it must be replaced. */
   lostOutputStaysDead: false,
   /** Resumes wait until the test calls `finishResumes()`. */
@@ -55,6 +57,7 @@ export function resetAudioApi(): void {
   audioApi.startResult = OK;
   audioApi.enqueueFails = false;
   audioApi.outputStartFailures = 0;
+  audioApi.outputSetupFailures = 0;
   audioApi.lostOutputStaysDead = false;
   audioApi.holdResumes = false;
   audioApi.heldResumes = [];
@@ -258,6 +261,10 @@ export class AudioContext {
   }
 
   createBufferQueueSource(): FakeQueueNode {
+    if (audioApi.outputSetupFailures > 0) {
+      audioApi.outputSetupFailures--;
+      throw new Error("could not create the source");
+    }
     const node = new FakeQueueNode();
     this.nodes.push(node);
     return node;

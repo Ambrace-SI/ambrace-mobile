@@ -520,7 +520,8 @@ export class VoiceTelemetry {
 
   /**
    * Playback accounting for the diagnostics panel, which polls this state.
-   * Only a replaced or failed output, and an acknowledged clear, are sent.
+   * Only output recovery (restored or failed), and an acknowledged clear,
+   * are sent.
    */
   public onPlaybackBufferEvent(event: PlaybackBufferEvent): void {
     const maximum = (previous: number | null, current: number | undefined) =>
