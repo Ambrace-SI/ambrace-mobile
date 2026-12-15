@@ -29,6 +29,16 @@ export const audioApi = {
   registerResult: OK as Result,
   startResult: OK as Result | Error,
   enqueueFails: false,
+  /**
+   * How many of the next outputs fail to start, as when switching on call
+   * mode disconnects a stream while it is still starting.
+   */
+  outputStartFailures: 0,
+  /** A lost output cannot be resumed either, so it must be replaced. */
+  lostOutputStaysDead: false,
+  /** Resumes wait until the test calls `finishResumes()`. */
+  holdResumes: false,
+  heldResumes: [] as (() => void)[],
   /** Android 11 and older refuse call mode. */
   callModeRefused: false,
   systemOptions: null as unknown,
@@ -44,11 +54,22 @@ export function resetAudioApi(): void {
   audioApi.registerResult = OK;
   audioApi.startResult = OK;
   audioApi.enqueueFails = false;
+  audioApi.outputStartFailures = 0;
+  audioApi.lostOutputStaysDead = false;
+  audioApi.holdResumes = false;
+  audioApi.heldResumes = [];
   audioApi.callModeRefused = false;
   audioApi.systemOptions = null;
   audioApi.sessionActivity = [];
   audioApi.recorders = [];
   audioApi.contexts = [];
+}
+
+/** Lets every held resume go on. */
+export async function finishResumes(): Promise<void> {
+  const held = audioApi.heldResumes.splice(0);
+  held.forEach((release) => release());
+  await Promise.resolve();
 }
 
 export const AudioManager = {
@@ -195,6 +216,10 @@ export class AudioContext {
   readonly sampleRate: number;
   nodes: FakeQueueNode[] = [];
   closed = false;
+  state: "suspended" | "running" | "closed" = "suspended";
+  resumes = 0;
+  onerror: (() => void) | null = null;
+  private readonly failsToStart: boolean;
 
   constructor(
     public readonly options: {
@@ -203,7 +228,33 @@ export class AudioContext {
     },
   ) {
     this.sampleRate = options.sampleRate;
+    this.failsToStart = audioApi.outputStartFailures > 0;
+    if (this.failsToStart) audioApi.outputStartFailures--;
     audioApi.contexts.push(this);
+  }
+
+  private lost = false;
+
+  /**
+   * Like the native output: a stream that failed to start never starts. A
+   * lost one has let go of its stream, so resuming opens a new one.
+   */
+  async resume(): Promise<void> {
+    this.resumes++;
+    if (audioApi.holdResumes)
+      await new Promise<void>((release) => audioApi.heldResumes.push(release));
+    if (this.state === "closed") throw new Error("closed");
+    if (this.failsToStart) throw new Error("Failed to resume audio context.");
+    if (this.lost && audioApi.lostOutputStaysDead)
+      throw new Error("Failed to resume audio context.");
+    this.lost = false;
+    this.state = "running";
+  }
+
+  /** The phone loses the running output and the library could not rebuild it. */
+  failOutput(): void {
+    this.lost = true;
+    this.onerror?.();
   }
 
   createBufferQueueSource(): FakeQueueNode {
@@ -218,5 +269,6 @@ export class AudioContext {
 
   async close(): Promise<void> {
     this.closed = true;
+    this.state = "closed";
   }
 }

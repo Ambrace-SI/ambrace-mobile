@@ -36,11 +36,15 @@ export type PlaybackBufferEventType =
   | "overflow"
   | "cleared"
   | "clear_requested"
-  | "main_overflow";
+  | "main_overflow"
+  | "output_restarted"
+  | "output_failed";
 
 export interface PlaybackBufferEvent {
   type: PlaybackBufferEventType;
   generation: number;
+  /** Which output this is, counting from 1, when one had to be replaced. */
+  attempt?: number;
   chunkId?: number;
   samples?: number;
   queueDepthMs?: number;
@@ -71,6 +75,17 @@ const OUTPUT_SAMPLE_RATE_HZ = 24000;
 const MAX_CHUNK_BYTES = OUTPUT_SAMPLE_RATE_HZ * 2 * 4;
 /** Thirty seconds queued means something upstream has gone wrong. */
 const MAX_QUEUED_SAMPLES = OUTPUT_SAMPLE_RATE_HZ * 30;
+/**
+ * How long to wait before each fresh output, giving the phone time to settle
+ * on the call route. One entry per retry: three outputs in all.
+ */
+const OUTPUT_RETRY_DELAYS_MS = [250, 500];
+
+/** Why an output is being checked: at the start, or lost while playing. */
+type OutputLoss = "start_failed" | "output_lost";
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Decodes base64 16-bit little-endian PCM into float samples, or null. */
 export function decodePcm16(base64: string): Float32Array<ArrayBuffer> | null {
@@ -106,6 +121,7 @@ export class AudioPlayer {
   private failed = false;
   private destroyed = false;
   private inCall = false;
+  private recovery: Promise<void> | null = null;
 
   constructor(private callbacks: AudioPlayerCallbacks = {}) {}
 
@@ -131,7 +147,102 @@ export class AudioPlayer {
       () => false,
     );
     if (this.destroyed) return this.leaveCall();
-    this.prepare();
+    await this.recover("start_failed");
+  }
+
+  /**
+   * Makes sure the output is really playing, and replaces it if not.
+   *
+   * Switching on call mode moves the sound to the call route, and the phone
+   * disconnects an output opened a moment before. One that had started is
+   * rebuilt by the audio library; one still starting fails, stays suspended
+   * and can never start again, so the only way back is a fresh output.
+   *
+   * A playing output the library could not rebuild reports an error. It has
+   * already let go of its stream, so resuming it opens a new one and keeps
+   * what was queued; a fresh output comes only if that fails too.
+   */
+  private recover(loss: OutputLoss): Promise<void> {
+    this.recovery ??= this.recoverOutput(loss).finally(() => {
+      this.recovery = null;
+    });
+    return this.recovery;
+  }
+
+  private async recoverOutput(loss: OutputLoss): Promise<void> {
+    // The phone needs a moment to settle on its new route.
+    if (loss === "output_lost") {
+      await wait(OUTPUT_RETRY_DELAYS_MS[0]);
+      if (this.destroyed || this.failed) return;
+    }
+    for (let attempt = 1; ; attempt++) {
+      if (!this.prepare()) return;
+      const context = this.context!;
+      const playing = await context
+        .resume()
+        .then(() => context.state === "running")
+        .catch(() => false);
+      // Left, failed or replaced meanwhile: whoever did that owns the output.
+      if (this.destroyed || this.failed || this.context !== context) return;
+      if (playing) {
+        if (attempt > 1 || loss === "output_lost")
+          this.notify({
+            type: "output_restarted",
+            generation: this.generation,
+            attempt,
+            reason: loss,
+          });
+        return;
+      }
+
+      this.replaceOutput();
+      const delay = OUTPUT_RETRY_DELAYS_MS[attempt - 1];
+      if (delay === undefined) {
+        this.notify({
+          type: "output_failed",
+          generation: this.generation,
+          attempt,
+          reason: loss,
+        });
+        this.failPlayback();
+        return;
+      }
+      await wait(delay);
+      if (this.destroyed || this.failed) return;
+    }
+  }
+
+  /**
+   * Gives up on the current output. Its queued audio can never play or
+   * report its end, so a turn it was playing ends here; otherwise the engine
+   * would wait for the examiner to finish forever, with the microphone off.
+   */
+  private replaceOutput(): void {
+    const wasPlaying = this.started;
+    if (this.queued.size > 0 || wasPlaying) this.stop("output_lost");
+    this.discardOutput();
+    if (wasPlaying) {
+      this.notify({ type: "ended", generation: this.generation });
+      this.callbacks.onPlayEnd?.();
+    }
+  }
+
+  /** Closes the current output; the next one is opened from scratch. */
+  private discardOutput(): void {
+    const { node, context } = this;
+    this.node = null;
+    this.context = null;
+    try {
+      if (node) {
+        node.onbufferended = null;
+        node.stop();
+        node.disconnect();
+      }
+    } catch {
+      /* Already stopped. */
+    }
+    if (context) context.onerror = null;
+    void context?.close().catch(() => {});
   }
 
   private leaveCall(): void {
@@ -167,6 +278,9 @@ export class AudioPlayer {
       sampleRate: OUTPUT_SAMPLE_RATE_HZ,
       androidOutputProfile: this.inCall ? "voiceCommunication" : "media",
     });
+    context.onerror = () => {
+      if (this.context === context) void this.recover("output_lost");
+    };
     const node = context.createBufferQueueSource();
     node.onbufferended = ({ bufferId }) => this.onBufferEnded(bufferId);
     node.connect(context.destination);
@@ -296,19 +410,7 @@ export class AudioPlayer {
     if (this.destroyed) return;
     this.stop("cleanup");
     this.destroyed = true;
-    const { node, context } = this;
-    this.node = null;
-    this.context = null;
-    try {
-      if (node) {
-        node.onbufferended = null;
-        node.stop();
-        node.disconnect();
-      }
-    } catch {
-      /* Already stopped. */
-    }
-    void context?.close().catch(() => {});
+    this.discardOutput();
     this.leaveCall();
   }
 }

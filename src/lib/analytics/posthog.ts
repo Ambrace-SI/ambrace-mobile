@@ -103,6 +103,7 @@ export type VoiceEventName =
   | "voice_turn_completed"
   | "voice_interruption"
   | "voice_playback_clear_acknowledged"
+  | "voice_playback_output_recovery"
   | "voice_connection_error"
   | "voice_live_recovery"
   | "voice_session_ended"
@@ -117,6 +118,10 @@ export interface VoiceEventProperties {
   // Connection
   connection_setup_ms?: number | null;
   outcome?: "started" | "restored" | "failed";
+  /** Which try at the audio output worked or was the last, from 1. */
+  output_attempt?: number;
+  /** The output failed to start, or was lost while playing. */
+  output_loss?: "start_failed" | "output_lost";
   reason?: "go_away" | "transport";
   elapsed_ms?: number;
 
