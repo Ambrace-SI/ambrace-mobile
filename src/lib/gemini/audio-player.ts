@@ -230,9 +230,10 @@ export class AudioPlayer {
    * would wait for the examiner to finish forever, with the microphone off.
    */
   private replaceOutput(): void {
+    // Held audio never reached this output: it waits for the next one.
+    if (this.held.length > 0) return this.discardOutput();
     const wasPlaying = this.started;
-    if (this.queued.size > 0 || this.held.length > 0 || wasPlaying)
-      this.stop("output_lost");
+    if (this.queued.size > 0 || wasPlaying) this.stop("output_lost");
     this.discardOutput();
     if (wasPlaying) {
       this.notify({ type: "ended", generation: this.generation });
@@ -356,8 +357,10 @@ export class AudioPlayer {
     }
 
     try {
-      // Only the recovery opens a replacement output, once the route settles.
-      if (this.recovery && !this.node) {
+      // While recovering, audio joins the output only behind audio already
+      // queued there. Otherwise it waits, in order, for a running output:
+      // only the recovery opens a replacement, once the route settles.
+      if (this.recovery && this.queued.size === 0) {
         this.held.push(samples);
       } else {
         this.prepare();

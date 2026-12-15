@@ -708,7 +708,7 @@ describe("when the phone takes the output away", () => {
 
     expect(audioApi.contexts).toHaveLength(3);
     expect(audioApi.contexts.every((each) => each.closed)).toBe(true);
-    expect(calls).toEqual(["start", "end", "error"]);
+    expect(calls).toEqual(["start", "error"]);
     expect(audioPlayer.hasPendingAudio()).toBe(false);
   });
 
@@ -753,6 +753,48 @@ describe("when the phone takes the output away", () => {
     expect(audioApi.contexts.every((each) => each.closed)).toBe(true);
     expect(calls).toEqual(["error"]);
     expect(types()).toContain("output_failed");
+  });
+
+  test("audio held for a fresh output plays in the order it arrived", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer } = player();
+    await initializeThroughRetries(audioPlayer);
+    const first = pcm(new Array(2400).fill(1000));
+    const second = pcm(new Array(2400).fill(2000));
+
+    context().failOutput();
+    await jest.advanceTimersByTimeAsync(250);
+    await audioPlayer.playAudio(first);
+    audioApi.holdResumes = true;
+    await jest.advanceTimersByTimeAsync(250);
+    expect(audioApi.contexts).toHaveLength(2);
+    await audioPlayer.playAudio(second);
+    await finishResumes();
+    await jest.runAllTimersAsync();
+
+    const played = audioApi.contexts[1].nodes[0].queue.map(
+      ({ buffer }) => buffer.samples![0],
+    );
+    expect(played).toEqual([1000 / 0x8000, 2000 / 0x8000]);
+  });
+
+  test("audio held for a fresh output survives a fresh output that fails", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer, calls } = player();
+    await initializeThroughRetries(audioPlayer);
+
+    context().failOutput();
+    await jest.advanceTimersByTimeAsync(250);
+    await audioPlayer.playAudio(chunk(100));
+    audioApi.outputStartFailures = 1;
+    await jest.runAllTimersAsync();
+
+    const [, failed, fresh] = audioApi.contexts;
+    expect(failed.closed).toBe(true);
+    expect(fresh.state).toBe("running");
+    expect(fresh.nodes[0].queue).toHaveLength(1);
+    expect(calls).toEqual(["start"]);
+    expect(audioPlayer.hasPendingAudio()).toBe(true);
   });
 
   test("starting twice at once checks the output once", async () => {
