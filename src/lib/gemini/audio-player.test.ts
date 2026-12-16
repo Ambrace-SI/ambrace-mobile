@@ -4,7 +4,11 @@ import {
   type AudioPlayerCallbacks,
   type PlaybackBufferEvent,
 } from "@/lib/gemini/audio-player";
-import { audioApi, resetAudioApi } from "@/test-helpers/fake-audio-api";
+import {
+  audioApi,
+  finishResumes,
+  resetAudioApi,
+} from "@/test-helpers/fake-audio-api";
 
 /**
  * The phone's audio output is a stand-in a test drives by hand: it holds the
@@ -451,5 +455,368 @@ describe("leaving the viva", () => {
 
     expect(() => audioPlayer.cleanup()).not.toThrow();
     await new Promise((resolve) => setImmediate(resolve));
+  });
+});
+
+/**
+ * Switching on call mode moves the sound to the call route, and the phone
+ * disconnects an output opened a moment before. One still starting then
+ * never starts, so the examiner would talk into silence.
+ */
+describe("when the phone takes the output away", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  /** Runs `initialize()` through its waits between attempts. */
+  async function initializeThroughRetries(audioPlayer: AudioPlayer) {
+    const ready = audioPlayer.initialize();
+    await jest.runAllTimersAsync();
+    await ready;
+  }
+
+  test("an output that starts first time is used as it is", async () => {
+    const { audioPlayer, types } = player();
+
+    await initializeThroughRetries(audioPlayer);
+
+    expect(audioApi.contexts).toHaveLength(1);
+    expect(context().state).toBe("running");
+    expect(types()).not.toContain("output_restarted");
+  });
+
+  test("one that fails to start is closed, and a fresh one plays the examiner", async () => {
+    audioApi.outputStartFailures = 1;
+    const { audioPlayer, calls, events } = player();
+
+    await initializeThroughRetries(audioPlayer);
+    await audioPlayer.playAudio(chunk(100));
+
+    const [lost, fresh] = audioApi.contexts;
+    expect(lost.closed).toBe(true);
+    expect(fresh.state).toBe("running");
+    expect(fresh.options.androidOutputProfile).toBe("voiceCommunication");
+    expect(fresh.nodes[0].queue).toHaveLength(1);
+    expect(lost.nodes[0].queue).toHaveLength(0);
+    expect(calls).toEqual(["start"]);
+    expect(events.filter((event) => event.type === "output_restarted")).toEqual(
+      [
+        {
+          type: "output_restarted",
+          generation: 0,
+          attempt: 2,
+          reason: "start_failed",
+        },
+      ],
+    );
+  });
+
+  test("it waits a moment before each fresh output, so the new route can settle", async () => {
+    audioApi.outputStartFailures = 2;
+    const { audioPlayer } = player();
+
+    const ready = audioPlayer.initialize();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(audioApi.contexts).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(250);
+    expect(audioApi.contexts).toHaveLength(2);
+    await jest.advanceTimersByTimeAsync(499);
+    expect(audioApi.contexts).toHaveLength(2);
+    await jest.advanceTimersByTimeAsync(1);
+    await ready;
+
+    expect(audioApi.contexts).toHaveLength(3);
+    expect(audioApi.contexts[2].state).toBe("running");
+  });
+
+  test("after three outputs fail to start it reports that playback cannot work", async () => {
+    audioApi.outputStartFailures = 3;
+    const { audioPlayer, calls, types } = player();
+
+    await initializeThroughRetries(audioPlayer);
+    await audioPlayer.playAudio(chunk(100));
+
+    expect(audioApi.contexts).toHaveLength(3);
+    expect(audioApi.contexts.every((each) => each.closed)).toBe(true);
+    expect(calls).toEqual(["error"]);
+    expect(types()).toContain("output_failed");
+    expect(audioPlayer.hasPendingAudio()).toBe(false);
+  });
+
+  test("a viva left while waiting to retry opens no more outputs", async () => {
+    audioApi.outputStartFailures = 1;
+    const { audioPlayer, calls } = player();
+
+    const ready = audioPlayer.initialize();
+    await jest.advanceTimersByTimeAsync(0);
+    audioPlayer.cleanup();
+    await jest.runAllTimersAsync();
+    await ready;
+
+    expect(audioApi.contexts).toHaveLength(1);
+    expect(context().closed).toBe(true);
+    expect(calls).toEqual([]);
+    expect(audioApi.sessionActivity).toEqual([true, false]);
+  });
+
+  test("an output lost mid-viva is resumed after a moment, keeping what was queued", async () => {
+    const { audioPlayer, calls, events } = player();
+    await initializeThroughRetries(audioPlayer);
+    await audioPlayer.playAudio(chunk(100));
+
+    context().failOutput();
+    context().failOutput();
+    await jest.advanceTimersByTimeAsync(249);
+    expect(context().resumes).toBe(1);
+    await jest.advanceTimersByTimeAsync(1);
+
+    expect(audioApi.contexts).toHaveLength(1);
+    expect(context().resumes).toBe(2);
+    expect(node().queue).toHaveLength(1);
+    expect(calls).toEqual(["start"]);
+    expect(events.filter((event) => event.type === "output_restarted")).toEqual(
+      [
+        {
+          type: "output_restarted",
+          generation: 0,
+          attempt: 1,
+          reason: "output_lost",
+        },
+      ],
+    );
+  });
+
+  test("one that cannot be resumed is replaced, and the turn it was playing ends", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer, calls } = player();
+    await initializeThroughRetries(audioPlayer);
+    await audioPlayer.playAudio(chunk(100));
+
+    context().failOutput();
+    await jest.runAllTimersAsync();
+
+    const [lost, fresh] = audioApi.contexts;
+    expect(lost.closed).toBe(true);
+    expect(fresh.state).toBe("running");
+    expect(calls).toEqual(["start", "end"]);
+    expect(audioPlayer.hasPendingAudio()).toBe(false);
+
+    await audioPlayer.playAudio(chunk(100));
+    expect(fresh.nodes[0].queue).toHaveLength(1);
+    expect(calls).toEqual(["start", "end", "start"]);
+  });
+
+  test("a lost output that no fresh one can replace ends with a clear error, not silence", async () => {
+    const { audioPlayer, calls, types } = player();
+    await initializeThroughRetries(audioPlayer);
+    audioApi.lostOutputStaysDead = true;
+    audioApi.outputStartFailures = 2;
+
+    context().failOutput();
+    await jest.runAllTimersAsync();
+
+    expect(audioApi.contexts).toHaveLength(3);
+    expect(audioApi.contexts.every((each) => each.closed)).toBe(true);
+    expect(calls).toEqual(["error"]);
+    expect(types()).toContain("output_failed");
+  });
+
+  test("a viva left while a resume is pending keeps no output and recovers nothing", async () => {
+    audioApi.holdResumes = true;
+    const { audioPlayer, calls } = player();
+
+    const ready = audioPlayer.initialize();
+    await jest.advanceTimersByTimeAsync(0);
+    audioPlayer.cleanup();
+    await finishResumes();
+    await jest.runAllTimersAsync();
+    await ready;
+
+    expect(audioApi.contexts).toHaveLength(1);
+    expect(context().closed).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  test("a failure while waiting to retry stops the retries", async () => {
+    audioApi.outputStartFailures = 1;
+    const { audioPlayer, calls } = player();
+
+    const ready = audioPlayer.initialize();
+    await jest.advanceTimersByTimeAsync(0);
+    await audioPlayer.playAudio("not base64!!");
+    await jest.runAllTimersAsync();
+    await ready;
+
+    expect(calls).toEqual(["error"]);
+    expect(audioApi.contexts).toHaveLength(1);
+  });
+
+  test("audio arriving while waiting to retry plays on the fresh output", async () => {
+    audioApi.outputStartFailures = 1;
+    const { audioPlayer, calls } = player();
+
+    const ready = audioPlayer.initialize();
+    await jest.advanceTimersByTimeAsync(0);
+    await audioPlayer.playAudio(chunk(100));
+    await jest.runAllTimersAsync();
+    await ready;
+
+    expect(audioApi.contexts).toHaveLength(2);
+    expect(audioApi.contexts[1].state).toBe("running");
+    expect(audioApi.contexts[1].nodes[0].queue).toHaveLength(1);
+    expect(calls).toEqual(["start"]);
+  });
+
+  test("audio arriving while a lost output waits to be replaced opens no output early", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer, calls } = player();
+    await initializeThroughRetries(audioPlayer);
+    await audioPlayer.playAudio(chunk(100));
+
+    context().failOutput();
+    await jest.advanceTimersByTimeAsync(250);
+    expect(context().closed).toBe(true);
+    await audioPlayer.playAudio(chunk(100));
+    await audioPlayer.playAudio(chunk(100));
+    audioPlayer.completeTurn();
+
+    expect(audioApi.contexts).toHaveLength(1);
+    expect(audioPlayer.hasPendingAudio()).toBe(true);
+    await jest.advanceTimersByTimeAsync(249);
+    expect(audioApi.contexts).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(1);
+
+    const fresh = audioApi.contexts[1];
+    expect(fresh.state).toBe("running");
+    expect(fresh.nodes[0].queue).toHaveLength(2);
+    expect(calls).toEqual(["start", "end", "start"]);
+    fresh.nodes[0].finishNext();
+    fresh.nodes[0].finishNext();
+    expect(calls).toEqual(["start", "end", "start", "end"]);
+    expect(audioPlayer.hasPendingAudio()).toBe(false);
+  });
+
+  test("audio held for a fresh output that never starts is dropped with a clear error", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer, calls } = player();
+    await initializeThroughRetries(audioPlayer);
+
+    context().failOutput();
+    await jest.advanceTimersByTimeAsync(250);
+    audioApi.outputStartFailures = 2;
+    await audioPlayer.playAudio(chunk(100));
+    await jest.runAllTimersAsync();
+
+    expect(audioApi.contexts).toHaveLength(3);
+    expect(audioApi.contexts.every((each) => each.closed)).toBe(true);
+    expect(calls).toEqual(["start", "error"]);
+    expect(audioPlayer.hasPendingAudio()).toBe(false);
+  });
+
+  test("an output that cannot even be set up at the start counts as a failed try", async () => {
+    audioApi.outputSetupFailures = 1;
+    const { audioPlayer, calls } = player();
+
+    await initializeThroughRetries(audioPlayer);
+
+    const [broken, fresh] = audioApi.contexts;
+    expect(broken.closed).toBe(true);
+    expect(fresh.state).toBe("running");
+    expect(calls).toEqual([]);
+  });
+
+  test("an output that cannot be set up mid-viva is closed and the next try goes on", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer, calls } = player();
+    await initializeThroughRetries(audioPlayer);
+
+    audioApi.outputSetupFailures = 1;
+    context().failOutput();
+    await jest.runAllTimersAsync();
+
+    const [lost, broken, fresh] = audioApi.contexts;
+    expect(lost.closed).toBe(true);
+    expect(broken.closed).toBe(true);
+    expect(fresh.state).toBe("running");
+    expect(calls).toEqual([]);
+  });
+
+  test("outputs that can never be set up end with a clear error, not a stuck viva", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer, calls, types } = player();
+    await initializeThroughRetries(audioPlayer);
+
+    audioApi.outputSetupFailures = 2;
+    context().failOutput();
+    await jest.runAllTimersAsync();
+
+    expect(audioApi.contexts).toHaveLength(3);
+    expect(audioApi.contexts.every((each) => each.closed)).toBe(true);
+    expect(calls).toEqual(["error"]);
+    expect(types()).toContain("output_failed");
+  });
+
+  test("audio held for a fresh output plays in the order it arrived", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer } = player();
+    await initializeThroughRetries(audioPlayer);
+    const first = pcm(new Array(2400).fill(1000));
+    const second = pcm(new Array(2400).fill(2000));
+
+    context().failOutput();
+    await jest.advanceTimersByTimeAsync(250);
+    await audioPlayer.playAudio(first);
+    audioApi.holdResumes = true;
+    await jest.advanceTimersByTimeAsync(250);
+    expect(audioApi.contexts).toHaveLength(2);
+    await audioPlayer.playAudio(second);
+    await finishResumes();
+    await jest.runAllTimersAsync();
+
+    const played = audioApi.contexts[1].nodes[0].queue.map(
+      ({ buffer }) => buffer.samples![0],
+    );
+    expect(played).toEqual([1000 / 0x8000, 2000 / 0x8000]);
+  });
+
+  test("audio held for a fresh output survives a fresh output that fails", async () => {
+    audioApi.lostOutputStaysDead = true;
+    const { audioPlayer, calls } = player();
+    await initializeThroughRetries(audioPlayer);
+
+    context().failOutput();
+    await jest.advanceTimersByTimeAsync(250);
+    await audioPlayer.playAudio(chunk(100));
+    audioApi.outputStartFailures = 1;
+    await jest.runAllTimersAsync();
+
+    const [, failed, fresh] = audioApi.contexts;
+    expect(failed.closed).toBe(true);
+    expect(fresh.state).toBe("running");
+    expect(fresh.nodes[0].queue).toHaveLength(1);
+    expect(calls).toEqual(["start"]);
+    expect(audioPlayer.hasPendingAudio()).toBe(true);
+  });
+
+  test("starting twice at once checks the output once", async () => {
+    audioApi.outputStartFailures = 1;
+    const { audioPlayer } = player();
+
+    const first = audioPlayer.initialize();
+    const second = audioPlayer.initialize();
+    await jest.runAllTimersAsync();
+    await Promise.all([first, second]);
+
+    expect(audioApi.contexts).toHaveLength(2);
+    expect(audioApi.contexts[1].state).toBe("running");
+  });
+
+  test("a late error from an output already replaced changes nothing", async () => {
+    audioApi.outputStartFailures = 1;
+    const { audioPlayer, calls } = player();
+    await initializeThroughRetries(audioPlayer);
+
+    audioApi.contexts[0].failOutput();
+
+    expect(calls).toEqual([]);
   });
 });

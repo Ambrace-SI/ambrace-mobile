@@ -628,3 +628,57 @@ test("production startup analytics record send outcome, received audio and rende
     mockCapture.mockReset();
   }
 });
+
+test("a replaced or failed audio output is counted, with only the attempt number", () => {
+  const captured: [string, Record<string, unknown>][] = [];
+  mockCapture.mockImplementation(
+    (event: string, properties?: Record<string, unknown>) => {
+      if (event === "voice_playback_output_recovery" && properties)
+        captured.push([event, properties]);
+    },
+  );
+
+  try {
+    const telemetry = new VoiceTelemetry();
+    telemetry.onSessionInitStart("gemini-4-live");
+    const id = telemetry.getSnapshot().telemetrySessionId;
+    telemetry.onPlaybackBufferEvent({ type: "started", generation: 0 });
+    telemetry.onPlaybackBufferEvent({
+      type: "output_restarted",
+      generation: 0,
+      attempt: 2,
+      reason: "start_failed",
+    });
+    telemetry.onPlaybackBufferEvent({
+      type: "output_failed",
+      generation: 0,
+      attempt: 3,
+      reason: "output_lost",
+    });
+
+    assert.deepEqual(captured, [
+      [
+        "voice_playback_output_recovery",
+        {
+          telemetry_session_id: id,
+          outcome: "restored",
+          output_attempt: 2,
+          output_loss: "start_failed",
+          model_name: "gemini-4-live",
+        },
+      ],
+      [
+        "voice_playback_output_recovery",
+        {
+          telemetry_session_id: id,
+          outcome: "failed",
+          output_attempt: 3,
+          output_loss: "output_lost",
+          model_name: "gemini-4-live",
+        },
+      ],
+    ]);
+  } finally {
+    mockCapture.mockReset();
+  }
+});
