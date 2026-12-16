@@ -518,7 +518,11 @@ export class VoiceTelemetry {
       this.inputContinuity.recentAnomalies.shift();
   }
 
-  /** Local-only playback accounting. The diagnostics panel polls this state. */
+  /**
+   * Playback accounting for the diagnostics panel, which polls this state.
+   * Only output recovery (restored or failed), and an acknowledged clear,
+   * are sent.
+   */
   public onPlaybackBufferEvent(event: PlaybackBufferEvent): void {
     const maximum = (previous: number | null, current: number | undefined) =>
       current === undefined ? previous : Math.max(previous ?? 0, current);
@@ -541,6 +545,20 @@ export class VoiceTelemetry {
     if (event.admissionToFirstRenderMs !== undefined)
       this.playbackDelay.lastAdmissionToFirstRenderMs =
         event.admissionToFirstRenderMs;
+    if (
+      (event.type === "output_restarted" || event.type === "output_failed") &&
+      event.attempt !== undefined
+    ) {
+      captureVoiceEvent("voice_playback_output_recovery", {
+        telemetry_session_id: this.sessionId,
+        outcome: event.type === "output_restarted" ? "restored" : "failed",
+        output_attempt: event.attempt,
+        ...(event.reason === "start_failed" || event.reason === "output_lost"
+          ? { output_loss: event.reason }
+          : {}),
+        model_name: this.modelName,
+      });
+    }
     if (event.type === "clear_requested" && event.reason === "interruption") {
       this.pendingClear = {
         generation: event.generation,
