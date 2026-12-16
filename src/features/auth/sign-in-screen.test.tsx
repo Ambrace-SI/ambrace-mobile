@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Linking } from "react-native";
 
 import SignInScreen from "@/app/(auth)/index";
 import ResetPasswordScreen from "@/app/(auth)/reset-password";
@@ -289,5 +289,23 @@ describe("choosing a new password", () => {
     await tapSave();
 
     expect(useAuthAction.getState().running).toBe("password");
+  });
+});
+
+describe("the privacy policy", () => {
+  it.each([
+    ["sign in", SignInScreen],
+    ["sign up", SignUpScreen],
+    ["a new password", ResetPasswordScreen],
+  ])("opens from %s, before any account exists", async (_name, Screen) => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await show(Screen);
+
+    await act(async () => {
+      fireEvent.press(screen.getByRole("link", { name: "Privacy policy" }));
+    });
+
+    expect(openURL).toHaveBeenCalledWith("https://ambrace.in/privacy");
+    openURL.mockRestore();
   });
 });
