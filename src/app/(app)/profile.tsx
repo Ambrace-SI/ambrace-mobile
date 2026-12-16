@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { openPrivacyPolicy } from "@/components/app/privacy-policy-link";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { PhoneField } from "@/components/forms/phone-field";
 import { Button } from "@/components/ui/button";
@@ -217,6 +218,23 @@ export default function ProfileScreen() {
             />
           )}
         </Group>
+
+        <OptionKey
+          title="Privacy policy"
+          subtitle="How Ambrace looks after your information."
+          accessibilityRole="link"
+          accessibilityHint="Opens in your browser"
+          look="flat"
+          trailing={
+            <Icon
+              name="chevron_right"
+              size={20}
+              color={colors.mutedForeground}
+            />
+          }
+          onPress={openPrivacyPolicy}
+          style={styles.privacy}
+        />
 
         <OptionKey
           title="Sign out"
@@ -534,7 +552,8 @@ const styles = StyleSheet.create({
   name: { fontFamily: fonts.headingRegular, fontSize: 22, lineHeight: 28 },
   initial: { fontFamily: fonts.heading, fontSize: 24, lineHeight: 30 },
   point: { width: 8, height: 8, borderRadius: radius.pill },
-  signOut: { minHeight: 52, marginTop: spacing.sm },
+  privacy: { minHeight: 52, marginTop: spacing.sm },
+  signOut: { minHeight: 52 },
   deleteAccount: { minHeight: 52 },
   whoText: { flex: 1, gap: 2 },
   avatar: {

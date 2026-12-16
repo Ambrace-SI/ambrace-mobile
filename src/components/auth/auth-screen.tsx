@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { OrbMark } from "@/components/app/orb-mark";
+import { PrivacyPolicyLink } from "@/components/app/privacy-policy-link";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/theme/theme";
@@ -38,6 +39,9 @@ export function AuthScreen({
         <Text tone="muted">{description}</Text>
       </View>
       <View style={styles.form}>{children}</View>
+      <View style={styles.legal}>
+        <PrivacyPolicyLink />
+      </View>
     </Screen>
   );
 }
@@ -57,4 +61,5 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: fonts.headingLight, fontSize: 30, lineHeight: 38 },
   form: { gap: spacing.md, marginTop: spacing.md },
+  legal: { marginTop: spacing.lg },
 });
