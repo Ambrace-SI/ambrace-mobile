@@ -1,49 +1,69 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
-import { curriculum } from "@/lib/curriculum/selectors";
+import * as curriculumApi from "@/lib/api/curriculum";
+import { ME_KEY } from "@/lib/hooks/use-me";
 import { useVivaSetup } from "@/lib/hooks/use-viva-setup";
+import {
+  chaptersOf,
+  TEST_CLASS,
+  TEST_CURRICULUM,
+} from "@/test-helpers/catalog";
+import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 
-jest.mock("@/lib/curriculum/selectors", () =>
-  jest
-    .requireActual("@/test-helpers/curriculum-over-require")
-    .selectorsOverRequire(),
+jest.mock("@/lib/api/curriculum", () =>
+  jest.requireActual("@/test-helpers/catalog").curriculumApi(),
 );
 
-async function ready(classLevel: number) {
-  const hook = await renderHook(() => useVivaSetup(classLevel));
-  await waitFor(() => expect(hook.result.current.catalog).toBe("ready"));
-  return hook;
+const api = jest.mocked(curriculumApi);
+
+async function setup(subjectIds?: string[], known = TEST_CURRICULUM) {
+  const { client, wrapper } = createQueryWrapper();
+  const hook = await renderHook(
+    () => useVivaSetup(TEST_CLASS, known, subjectIds),
+    { wrapper },
+  );
+  return { ...hook, client };
 }
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => jest.clearAllMocks());
 
 describe("choosing what a viva is about", () => {
-  test("the class comes from the profile and decides which subjects exist", async () => {
-    const { result } = await ready(7);
+  test("the subjects come with the profile, at no request", async () => {
+    const { result } = await setup();
 
-    expect(result.current.selection.classLevel).toBe(7);
-    expect(result.current.subjects.length).toBeGreaterThan(0);
-    expect(result.current.subjects.map((subject) => subject.id)).toEqual(
-      curriculum.getSubjects(7).map((subject) => subject.id),
-    );
-    // Every subject offered can actually be examined.
-    expect(
-      result.current.subjects.every((subject) => subject.chapters.length > 0),
-    ).toBe(true);
+    expect(result.current.catalog).toBe("ready");
+    expect(result.current.selection.classLevel).toBe(TEST_CLASS);
+    expect(result.current.subjects).toEqual(TEST_CURRICULUM.subjects);
+    expect(api.getChapters).not.toHaveBeenCalled();
   });
 
-  test("nothing is resolved until a subject and a chapter are picked", async () => {
-    const { result } = await ready(7);
+  test("the student's own subjects narrow the list; a stale list offers everything", async () => {
+    const mine = await setup(["mathematics"]);
+    expect(mine.result.current.subjects.map((s) => s.id)).toEqual([
+      "mathematics",
+    ]);
+
+    const stale = await setup(["a-subject-of-another-class"]);
+    expect(stale.result.current.subjects).toEqual(TEST_CURRICULUM.subjects);
+  });
+
+  test("a subject's chapters are fetched when it is opened, for the profile's catalog version", async () => {
+    const { result } = await setup();
     expect(result.current.resolved).toBeNull();
-    expect(result.current.chapters).toEqual([]);
 
-    const subject = result.current.subjects[0];
     await act(() =>
-      result.current.select({ type: "subject", value: subject.id }),
+      result.current.select({ type: "subject", value: "science" }),
     );
-
-    expect(result.current.subject?.id).toBe(subject.id);
-    expect(result.current.chapters.length).toBeGreaterThan(0);
+    expect(result.current.chaptersLoading).toBe(true);
+    await waitFor(() =>
+      expect(result.current.chapters).toEqual(chaptersOf("science")),
+    );
+    expect(api.getChapters).toHaveBeenCalledWith(
+      TEST_CURRICULUM.catalog_version,
+      TEST_CLASS,
+      "science",
+    );
+    expect(result.current.chaptersLoading).toBe(false);
     expect(result.current.resolved).toBeNull();
 
     const chapter = result.current.chapters[0];
@@ -58,18 +78,18 @@ describe("choosing what a viva is about", () => {
       customTopics: [],
     });
     expect(result.current.resolved).toMatchObject({
-      class_level: 7,
-      subject_id: subject.id,
+      class_level: TEST_CLASS,
+      subject_id: "science",
       chapters: [{ id: chapter.id, name: chapter.name }],
     });
   });
 
   test("changing the subject discards the chapter chosen under the old one", async () => {
-    const { result } = await ready(7);
-    const [first, second] = result.current.subjects;
+    const { result } = await setup();
     await act(() =>
-      result.current.select({ type: "subject", value: first.id }),
+      result.current.select({ type: "subject", value: "science" }),
     );
+    await waitFor(() => expect(result.current.chapters).not.toHaveLength(0));
     await act(() =>
       result.current.select({
         type: "chapter",
@@ -79,7 +99,7 @@ describe("choosing what a viva is about", () => {
     expect(result.current.resolved).not.toBeNull();
 
     await act(() =>
-      result.current.select({ type: "subject", value: second.id }),
+      result.current.select({ type: "subject", value: "mathematics" }),
     );
 
     expect(result.current.chosen).toBeUndefined();
@@ -87,74 +107,31 @@ describe("choosing what a viva is about", () => {
   });
 });
 
-describe("loading the class's catalog", () => {
-  test("shows as loading until it arrives", async () => {
-    let arrive: () => void = () => undefined;
-    jest.spyOn(curriculum, "loadClass").mockReturnValue(
-      new Promise((resolve) => {
-        arrive = resolve;
-      }),
+describe("when the catalog does not arrive", () => {
+  test("chapters that fail to load can be tried again", async () => {
+    api.getChapters.mockRejectedValueOnce(new Error("offline"));
+    const { result } = await setup();
+    await act(() =>
+      result.current.select({ type: "subject", value: "science" }),
     );
-
-    const { result } = await renderHook(() => useVivaSetup(8));
-    expect(result.current.catalog).toBe("loading");
-    expect(result.current.resolved).toBeNull();
-
-    await act(async () => arrive());
-
-    expect(result.current.catalog).toBe("ready");
-  });
-
-  test("a failed download can be tried again", async () => {
-    const load = jest
-      .spyOn(curriculum, "loadClass")
-      .mockRejectedValueOnce(new Error("offline"));
-    const { result } = await renderHook(() => useVivaSetup(9));
-    await waitFor(() => expect(result.current.catalog).toBe("failed"));
+    await waitFor(() => expect(result.current.chaptersFailed).toBe(true));
 
     await act(() => result.current.retryCatalog());
 
-    await waitFor(() => expect(result.current.catalog).toBe("ready"));
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(load).toHaveBeenLastCalledWith(9);
+    await waitFor(() =>
+      expect(result.current.chapters).toEqual(chaptersOf("science")),
+    );
+    expect(result.current.chaptersFailed).toBe(false);
   });
 
-  test("an answer from an earlier attempt says nothing about the retry", async () => {
-    const attempts: { fail: () => void; arrive: () => void }[] = [];
-    jest.spyOn(curriculum, "loadClass").mockImplementation(
-      () =>
-        new Promise<void>((resolve, reject) => {
-          attempts.push({
-            fail: () => reject(new Error("offline")),
-            arrive: resolve,
-          });
-        }),
-    );
-    const { result } = await renderHook(() => useVivaSetup(9));
-    await act(async () => attempts[0].fail());
+  test("a profile without subjects shows as failed, and trying again asks for the profile", async () => {
+    const { result, client } = await setup(undefined, null as never);
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+
     expect(result.current.catalog).toBe("failed");
+    expect(result.current.subjects).toEqual([]);
 
     await act(() => result.current.retryCatalog());
-
-    // The retry is in flight: the old failure is no longer the answer.
-    expect(result.current.catalog).toBe("loading");
-    await act(async () => attempts[1].arrive());
-    expect(result.current.catalog).toBe("ready");
-  });
-
-  test("an answer that arrives after the screen closed is ignored", async () => {
-    let arrive: () => void = () => undefined;
-    jest.spyOn(curriculum, "loadClass").mockReturnValue(
-      new Promise((resolve) => {
-        arrive = resolve;
-      }),
-    );
-    const errors = jest.spyOn(console, "error").mockImplementation(() => {});
-    const { unmount } = await renderHook(() => useVivaSetup(8));
-
-    await unmount();
-    await act(async () => arrive());
-
-    expect(errors).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ME_KEY });
   });
 });

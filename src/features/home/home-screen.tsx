@@ -19,6 +19,7 @@ import { fonts, radius, spacing } from "@/theme/tokens";
 import {
   DEFAULT_LANGUAGE,
   languageOf,
+  type Me,
   type Profile,
   type VivaLanguage,
 } from "@/types/profile";
@@ -46,7 +47,15 @@ export function HomeScreen() {
       </View>
     );
   }
-  return <Home profile={profile} classLevel={profile.class_level} />;
+  return (
+    <Home
+      // A new class is a new set of subjects, so the choice starts again.
+      key={profile.class_level}
+      profile={profile}
+      classLevel={profile.class_level}
+      curriculum={me.curriculum}
+    />
+  );
 }
 
 /**
@@ -57,13 +66,15 @@ export function HomeScreen() {
 function Home({
   profile,
   classLevel,
+  curriculum,
 }: {
   profile: Profile;
   classLevel: number;
+  curriculum: Me["curriculum"];
 }) {
   const router = useRouter();
   const { colors } = useTheme();
-  const home = useHomeSelection(classLevel);
+  const home = useHomeSelection(classLevel, curriculum, profile.subject_ids);
   const { setup, teacher, pending } = home;
   const lastError = useVivaLaunch((state) => state.lastError);
   const [menuOpen, setMenuOpen] = useState(false);

@@ -1,9 +1,10 @@
 import * as Application from "expo-application";
 import { useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { openPrivacyPolicy } from "@/components/app/privacy-policy-link";
+import { SubjectsPicker } from "@/components/app/subjects-picker";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { PhoneField } from "@/components/forms/phone-field";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { authErrorName } from "@/lib/auth/errors";
 import { isPasswordAcceptable } from "@/lib/auth/password";
 import { DELETE_ACCOUNT_PATH } from "@/lib/auth/routes";
 import { leaveAmbrace } from "@/lib/auth/session";
+import type { CurriculumSubject } from "@/lib/curriculum/types";
 import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
 import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
 import {
@@ -96,10 +98,15 @@ export default function ProfileScreen() {
   const { data: me } = useMe();
   const account = useSignInAccount();
   const [editing, setEditing] = useState<Field | null>(null);
+  const [choosingSubjects, setChoosingSubjects] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const profile = me?.profile;
+  const subjects = me?.curriculum?.subjects ?? [];
+  const mine = subjects.filter((subject) =>
+    profile?.subject_ids?.includes(subject.id),
+  );
 
   return (
     <>
@@ -149,6 +156,17 @@ export default function ProfileScreen() {
               }
               onPress={() => setEditing("class")}
             />
+            {subjects.length ? (
+              <Row
+                label="My subjects"
+                value={
+                  mine.length
+                    ? mine.map((subject) => subject.name).join(", ")
+                    : "Every subject"
+                }
+                onPress={() => setChoosingSubjects(true)}
+              />
+            ) : null}
             <Row
               label="Board"
               value={profile.board ? BOARD_LABELS[profile.board] : null}
@@ -264,6 +282,13 @@ export default function ProfileScreen() {
           field={editing}
           profile={profile}
           onClose={() => setEditing(null)}
+        />
+      ) : null}
+      {profile && choosingSubjects ? (
+        <SubjectsSheet
+          profile={profile}
+          subjects={subjects}
+          onClose={() => setChoosingSubjects(false)}
         />
       ) : null}
       {changingPassword ? (
@@ -474,6 +499,74 @@ function EditSheet({
   );
 }
 
+/** The subjects Home offers, chosen from the class's list. */
+function SubjectsSheet({
+  profile,
+  subjects,
+  onClose,
+}: {
+  profile: Profile;
+  subjects: readonly CurriculumSubject[];
+  onClose: () => void;
+}) {
+  const save = useSaveProfile();
+  const [chosen, setChosen] = useState(() =>
+    subjects
+      .filter((subject) => profile.subject_ids?.includes(subject.id))
+      .map((subject) => subject.id),
+  );
+
+  const submit = () =>
+    save.mutate(
+      {
+        ...toProfileUpdate(draftFromProfile(profile), {
+          includeOptional: true,
+        }),
+        subject_ids: chosen,
+      },
+      {
+        onSuccess: () => {
+          toast.success("My subjects updated.");
+          onClose();
+        },
+      },
+    );
+
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Choose your subjects"
+      description={`Home will show only the subjects you study in Class ${profile.class_level}.`}
+    >
+      {save.isError ? (
+        <Notice tone="danger">
+          We couldn&apos;t save that. Check your connection and try again.
+        </Notice>
+      ) : null}
+      <ScrollView
+        style={styles.subjects}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.subjectsContent}
+      >
+        <SubjectsPicker
+          subjects={subjects}
+          value={chosen}
+          onChange={setChosen}
+        />
+      </ScrollView>
+      <SheetActions onCancel={onClose}>
+        <Button
+          label="Save"
+          busyLabel="Saving…"
+          busy={save.isPending}
+          onPress={submit}
+        />
+      </SheetActions>
+    </Sheet>
+  );
+}
+
 function PasswordSheet({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -579,4 +672,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 2,
   },
   rowText: { flex: 1, gap: 2 },
+  // The keys' shadows need room inside the list's own edges.
+  subjects: { flexGrow: 0, margin: -spacing.sm },
+  subjectsContent: { padding: spacing.sm },
 });
