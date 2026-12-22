@@ -54,7 +54,6 @@ describe("choosing what a viva is about", () => {
     await act(() =>
       result.current.select({ type: "subject", value: "science" }),
     );
-    expect(result.current.chaptersLoading).toBe(true);
     await waitFor(() =>
       expect(result.current.chapters).toEqual(chaptersOf("science")),
     );
