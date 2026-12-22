@@ -30,22 +30,30 @@ jest.mock("./app-drawer", () => ({
   AppDrawer: ({ children }: { children: ReactNode }) => children,
 }));
 jest.mock("./picker-sheet", () => ({ PickerSheet: () => null }));
+// Counts each fresh start of Home's choice: the hook's state is new then.
+const mockChoiceStarted = jest.fn();
 jest.mock("./use-home-selection", () => ({
-  useHomeSelection: () => ({
-    setup: { catalog: "ready", subjects: [{ id: "science" }] },
-    pending: [],
-    teacher: null,
-    choice: {
-      subject: { id: "science", name: "Science" },
-      chapter: { id: "light", name: "Light" },
-      topics: [],
-    },
-    launch: { kind: "practice" },
-    loadTeacher: jest.fn(),
-    clearTeacher: jest.fn(),
-    reset: jest.fn(),
-  }),
+  useHomeSelection: () => {
+    jest.requireActual("react").useEffect(() => {
+      mockChoiceStarted();
+    }, []);
+    return mockHome;
+  },
 }));
+const mockHome = {
+  setup: { catalog: "ready", subjects: [{ id: "science" }] },
+  pending: [],
+  teacher: null,
+  choice: {
+    subject: { id: "science", name: "Science" },
+    chapter: { id: "light", name: "Light" },
+    topics: [],
+  },
+  launch: { kind: "practice" },
+  loadTeacher: jest.fn(),
+  clearTeacher: jest.fn(),
+  reset: jest.fn(),
+};
 jest.mock("react-native-safe-area-context", () => {
   const { View } = jest.requireActual("react-native");
   return {
@@ -70,7 +78,19 @@ const PROFILE = {
   created_at: "2026-11-21T10:00:00Z",
   updated_at: "2026-11-21T10:00:00Z",
 };
-const ME: Me = { user_id: "u1", onboarding_complete: true, profile: PROFILE };
+const CURRICULUM = {
+  catalog_version: "v1",
+  subjects: [
+    { id: "science", name: "Science", streams: [] },
+    { id: "mathematics", name: "Mathematics", streams: [] },
+  ],
+};
+const ME: Me = {
+  user_id: "u1",
+  onboarding_complete: true,
+  profile: PROFILE,
+  curriculum: CURRICULUM,
+};
 
 /** A save that answers only when the test says so: a slow connection. */
 function slowSave() {
@@ -121,6 +141,7 @@ async function chooseLanguage(name: string) {
 
 beforeEach(() => {
   mockPush.mockReset();
+  mockChoiceStarted.mockReset();
   jest.mocked(saveProfile).mockReset();
 });
 
@@ -160,5 +181,47 @@ describe("changing the language on a slow connection", () => {
     expect(jest.mocked(saveProfile).mock.calls[1][0]).toMatchObject({
       preferred_language: "hinglish",
     });
+  });
+});
+
+describe("when what is offered changes", () => {
+  const change = async (
+    client: Awaited<ReturnType<typeof renderHome>>,
+    me: Me,
+  ) =>
+    act(async () => {
+      client.setQueryData(ME_KEY, me);
+    });
+
+  it("starts the choice again when the student's subjects change, so a removed subject cannot stay chosen", async () => {
+    const client = await renderHome();
+    expect(mockChoiceStarted).toHaveBeenCalledTimes(1);
+
+    await change(client, {
+      ...ME,
+      profile: { ...PROFILE, subject_ids: ["mathematics"] },
+    });
+    await waitFor(() => expect(mockChoiceStarted).toHaveBeenCalledTimes(2));
+  });
+
+  it("starts the choice again on a new catalog version, so a retired topic cannot stay chosen", async () => {
+    const client = await renderHome();
+
+    await change(client, {
+      ...ME,
+      curriculum: { ...CURRICULUM, catalog_version: "v2" },
+    });
+    await waitFor(() => expect(mockChoiceStarted).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps the choice when only another detail of the profile changes", async () => {
+    const client = await renderHome();
+
+    await change(client, {
+      ...ME,
+      profile: { ...PROFILE, name: "Asha R", preferred_language: "hi" },
+    });
+    await screen.findByLabelText("Ambrace speaks: हिंदी");
+    expect(mockChoiceStarted).toHaveBeenCalledTimes(1);
   });
 });

@@ -43,7 +43,7 @@ src/lib/auth/        Amplify config, token storage adapter
 src/lib/gemini/      live client, message processor, transcript assembler, recovery
 src/lib/audio/       native capture and playback, resampler, audio-session control
 src/theme/           brand tokens (colours, type, spacing)
-data/curriculum/     NCERT / CBSE catalogs (copied from the webapp)
+lib/curriculum/      Selection rules; the catalog itself is fetched from the backend
 ```
 
 ## 4. Stack

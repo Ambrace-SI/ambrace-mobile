@@ -1,13 +1,13 @@
-import {
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-} from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 
 import { useVivaSetup } from "@/lib/hooks/use-viva-setup";
+import {
+  chaptersOf,
+  TEST_CLASS,
+  TEST_CURRICULUM,
+} from "@/test-helpers/catalog";
+import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 import { ThemeProvider } from "@/theme/theme";
 
 import { homeView, type Step } from "./home-view";
@@ -15,10 +15,8 @@ import { LanguageMenu } from "./language-menu";
 import { PickerSheet } from "./picker-sheet";
 import { SelectionDock } from "./selection-dock";
 
-jest.mock("@/lib/curriculum/selectors", () =>
-  jest
-    .requireActual("@/test-helpers/curriculum-over-require")
-    .selectorsOverRequire(),
+jest.mock("@/lib/api/curriculum", () =>
+  jest.requireActual("@/test-helpers/catalog").curriculumApi(),
 );
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -78,9 +76,8 @@ function Picker({
   onClosed: () => void;
   onStart?: () => void;
 }) {
-  const setup = useVivaSetup(8);
+  const setup = useVivaSetup(TEST_CLASS, TEST_CURRICULUM);
   const [step, setStep] = useState<Step | null>("subject");
-  if (setup.catalog !== "ready") return null;
   return (
     <ThemeProvider>
       <PickerSheet
@@ -99,15 +96,14 @@ function Picker({
 
 describe("PickerSheet", () => {
   it("leads from a subject to its chapters, then its topics, and starts from there", async () => {
-    // The same catalog the picker reads, to know what it should offer.
-    const catalog = await renderHook(() => useVivaSetup(8));
-    await waitFor(() => expect(catalog.result.current.catalog).toBe("ready"));
-    const subject = catalog.result.current.subjects[0];
-    const chapter = subject.chapters[0];
+    const subject = TEST_CURRICULUM.subjects[0];
+    const chapter = chaptersOf(subject.id)[0];
 
     const onClosed = jest.fn();
     const onStart = jest.fn();
-    await render(<Picker onClosed={onClosed} onStart={onStart} />);
+    await render(<Picker onClosed={onClosed} onStart={onStart} />, {
+      wrapper: createQueryWrapper().wrapper,
+    });
     await screen.findByText("Pick a subject");
     expect(screen.getByRole("tab", { name: "Chapter" })).toBeDisabled();
 
@@ -115,20 +111,22 @@ describe("PickerSheet", () => {
     await screen.findByText("Pick a chapter");
     expect(screen.getByText("2 of 3")).toBeOnTheScreen();
 
-    await fireEvent.press(screen.getByText(chapter.name));
+    await fireEvent.press(await screen.findByText(chapter.name));
     await screen.findByText("What should it cover?");
     expect(screen.getByText("3 of 3")).toBeOnTheScreen();
     expect(onClosed).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole("button", { name: "Start viva" }));
     expect(onStart).toHaveBeenCalledTimes(1);
-    // The first test here also loads a whole class of the catalog, which is
-    // slow when every suite runs at once.
+    // Three steps of the sheet are drawn here, which is slow when every
+    // suite runs at once.
   }, 20_000);
 
   it("goes back a step, and closes from the first one", async () => {
     const onClosed = jest.fn();
-    await render(<Picker onClosed={onClosed} />);
+    await render(<Picker onClosed={onClosed} />, {
+      wrapper: createQueryWrapper().wrapper,
+    });
     await screen.findByText("Pick a subject");
 
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
