@@ -49,8 +49,14 @@ export function HomeScreen() {
   }
   return (
     <Home
-      // A new class is a new set of subjects, so the choice starts again.
-      key={profile.class_level}
+      // The choice starts again whenever what is offered changes: another
+      // class, a new catalog version, or a different set of "my subjects".
+      // So a subject or topic that is no longer offered cannot stay chosen.
+      key={[
+        profile.class_level,
+        me.curriculum?.catalog_version,
+        profile.subject_ids,
+      ].join("|")}
       profile={profile}
       classLevel={profile.class_level}
       curriculum={me.curriculum}

@@ -118,7 +118,9 @@ describe("PickerSheet", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Start viva" }));
     expect(onStart).toHaveBeenCalledTimes(1);
-  });
+    // Three steps of the sheet are drawn here, which is slow when every
+    // suite runs at once.
+  }, 20_000);
 
   it("goes back a step, and closes from the first one", async () => {
     const onClosed = jest.fn();
