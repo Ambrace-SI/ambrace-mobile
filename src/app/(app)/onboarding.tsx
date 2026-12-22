@@ -3,6 +3,7 @@ import { fetchUserAttributes } from "aws-amplify/auth";
 import { useEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
 
+import { SubjectsPicker } from "@/components/app/subjects-picker";
 import { PhoneField } from "@/components/forms/phone-field";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/chips";
@@ -44,15 +45,32 @@ import {
 } from "@/types/profile";
 
 type Step =
-  "who" | "name" | "phone" | "class" | "language" | "board" | "school";
+  | "who"
+  | "name"
+  | "phone"
+  | "class"
+  | "language"
+  | "subjects"
+  | "board"
+  | "school";
 
 /**
- * One question per screen. Board and school are optional and come last. The
+ * One question per screen. Subjects, board and school are optional and come
+ * last; they are saved together with the last answer. The
  * language has an answer already (English), so it is saved with the required
  * details and is never lost to a skipped optional step.
  */
 const STEPS: Record<AccountType, Step[]> = {
-  student: ["who", "name", "phone", "class", "language", "board", "school"],
+  student: [
+    "who",
+    "name",
+    "phone",
+    "class",
+    "language",
+    "subjects",
+    "board",
+    "school",
+  ],
   teacher: ["who", "name", "phone"],
 };
 /** The answer that completes the required details, which are saved there. */
@@ -108,6 +126,12 @@ export default function OnboardingScreen() {
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const nameTouched = useRef(false);
+  // The class's subjects arrive with the saved profile, which is why this
+  // question comes after the required details.
+  const [subjects, setSubjects] = useState<
+    NonNullable<Me["curriculum"]>["subjects"]
+  >([]);
+  const [subjectIds, setSubjectIds] = useState<string[]>([]);
 
   const steps = STEPS[draft.accountType];
   const at = steps.indexOf(step);
@@ -170,7 +194,12 @@ export default function OnboardingScreen() {
     let me: Me;
     try {
       me = await save.mutateAsync(
-        toProfileUpdate(draft, { includeOptional: !required }),
+        required
+          ? toProfileUpdate(draft, { includeOptional: false })
+          : {
+              ...toProfileUpdate(draft, { includeOptional: true }),
+              subject_ids: subjectIds,
+            },
       );
     } catch (error) {
       setFormError(saveErrorMessage(error));
@@ -188,8 +217,12 @@ export default function OnboardingScreen() {
         has_school: Boolean(draft.schoolName.trim()),
       });
     }
-    if (last) queryClient.setQueryData(ME_KEY, me);
-    else setStep(steps[at + 1]);
+    if (last) {
+      queryClient.setQueryData(ME_KEY, me);
+      return;
+    }
+    setSubjects(me.curriculum?.subjects ?? []);
+    setStep(steps[at + 1]);
   };
 
   const choose = (accountType: AccountType) => {
@@ -217,6 +250,10 @@ export default function OnboardingScreen() {
       "Which language should we talk in?",
       "Ambrace will talk with you in this language. You can mix Hindi and English while you answer, and change it anytime from Home.",
     ],
+    subjects: [
+      "Which subjects do you study?",
+      "Home will show only these. You can skip it and choose them later from your profile.",
+    ],
     board: [
       "Which board do you follow?",
       "This helps match questions to your syllabus. You can skip it and add it later.",
@@ -243,7 +280,8 @@ export default function OnboardingScreen() {
             label={
               last
                 ? "Finish"
-                : step === "board" && !draft.board
+                : (step === "board" && !draft.board) ||
+                    (step === "subjects" && subjectIds.length === 0)
                   ? "Skip"
                   : "Continue"
             }
@@ -368,6 +406,12 @@ export default function OnboardingScreen() {
               );
             })}
           </View>
+        ) : step === "subjects" ? (
+          <SubjectsPicker
+            subjects={subjects}
+            value={subjectIds}
+            onChange={setSubjectIds}
+          />
         ) : step === "board" ? (
           <ChoiceChips
             large

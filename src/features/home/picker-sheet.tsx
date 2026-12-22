@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/fields";
 import { Icon } from "@/components/ui/icon";
 import { IconKey } from "@/components/ui/icon-key";
@@ -86,7 +87,6 @@ export function PickerSheet({
     options = setup.subjects.map((item) => ({
       id: item.id,
       title: item.name,
-      subtitle: count(item.chapters.length, "chapter"),
       icon: subjectIcon(item.id),
       selected: item.id === subject?.id,
       onPress: () => {
@@ -221,11 +221,22 @@ export function PickerSheet({
           ) : undefined
         }
         ListEmptyComponent={
-          <Text tone="muted">
-            {shown === "chapter" && query.trim()
-              ? "No chapter matches that."
-              : "Nothing to choose here yet."}
-          </Text>
+          shown === "chapter" && setup.chaptersFailed ? (
+            <Notice
+              tone="danger"
+              action={{ label: "Try again", onPress: setup.retryCatalog }}
+            >
+              We couldn&apos;t load the chapters.
+            </Notice>
+          ) : (
+            <Text tone="muted">
+              {shown === "chapter" && setup.chaptersLoading
+                ? "Loading chapters…"
+                : shown === "chapter" && query.trim()
+                  ? "No chapter matches that."
+                  : "Nothing to choose here yet."}
+            </Text>
+          )
         }
         ListFooterComponent={
           shown === "topic" && chapter && chosen ? (

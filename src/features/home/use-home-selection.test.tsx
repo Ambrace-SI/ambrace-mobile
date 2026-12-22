@@ -2,15 +2,14 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import * as groupsApi from "@/lib/groups/api";
 import { ASSIGNED_KEY } from "@/lib/groups/use-groups";
+import { TEST_CLASS, TEST_CURRICULUM } from "@/test-helpers/catalog";
 import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 import type { StudentAssignment } from "@/types/assignments";
 
 import { useHomeSelection } from "./use-home-selection";
 
-jest.mock("@/lib/curriculum/selectors", () =>
-  jest
-    .requireActual("@/test-helpers/curriculum-over-require")
-    .selectorsOverRequire(),
+jest.mock("@/lib/api/curriculum", () =>
+  jest.requireActual("@/test-helpers/catalog").curriculumApi(),
 );
 jest.mock("@/lib/groups/api", () => ({ listAssigned: jest.fn() }));
 
@@ -40,8 +39,10 @@ const setViva: StudentAssignment = {
 async function ready(assigned: StudentAssignment[] = []) {
   api.listAssigned.mockResolvedValue(assigned);
   const { client, wrapper } = createQueryWrapper();
-  const hook = await renderHook(() => useHomeSelection(8), { wrapper });
-  await waitFor(() => expect(hook.result.current.setup.catalog).toBe("ready"));
+  const hook = await renderHook(
+    () => useHomeSelection(TEST_CLASS, TEST_CURRICULUM),
+    { wrapper },
+  );
   await waitFor(() =>
     expect(hook.result.current.pending).toHaveLength(assigned.length),
   );
@@ -62,6 +63,9 @@ describe("what Home is set to", () => {
     );
     expect(result.current.launch).toBeNull();
 
+    await waitFor(() =>
+      expect(result.current.setup.chapters).not.toHaveLength(0),
+    );
     const chapter = result.current.setup.chapters[0];
     await act(() =>
       result.current.setup.select({ type: "chapter", value: chapter.id }),

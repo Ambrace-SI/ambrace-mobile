@@ -3,6 +3,7 @@ import { useState } from "react";
 import { usePendingAssigned } from "@/lib/groups/use-groups";
 import { useVivaSetup } from "@/lib/hooks/use-viva-setup";
 import type { VivaLaunch } from "@/lib/viva/launch";
+import type { Me } from "@/types/profile";
 
 import { choiceOf, type HomeChoice } from "./home-view";
 
@@ -11,8 +12,12 @@ import { choiceOf, type HomeChoice } from "./home-view";
  * viva their teacher set. Picking one's own always puts the teacher's aside.
  * Nothing is chosen to begin with.
  */
-export function useHomeSelection(classLevel: number) {
-  const setup = useVivaSetup(classLevel);
+export function useHomeSelection(
+  classLevel: number,
+  known: Me["curriculum"],
+  subjectIds?: readonly string[],
+) {
+  const setup = useVivaSetup(classLevel, known, subjectIds);
   const pending = usePendingAssigned();
   const [teacherId, setTeacherId] = useState<string | null>(null);
   // Only a viva that is still waiting can be loaded: one finished elsewhere

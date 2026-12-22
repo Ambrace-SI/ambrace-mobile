@@ -4,11 +4,11 @@
 
 import type { VivaLanguage } from "@/types/profile";
 
-import type { CurriculumSelection } from "../lib/curriculum/types";
+import type { CurriculumScope } from "../lib/curriculum/types";
 
-/** Backend start payload: the resolved selection defines scope; topic is the readable session label. */
+/** Backend start payload: curriculum_scope is what the viva covers; topic is a fallback label. */
 export interface VivaStartRequest {
-  curriculum_selection?: CurriculumSelection;
+  curriculum_scope: CurriculumScope;
   student_name: string;
   // Note: user_id removed - now extracted from JWT on server-side
   topic: string;
