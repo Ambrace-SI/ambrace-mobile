@@ -8,38 +8,39 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { leaveAmbrace } from "@/lib/auth/session";
-import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
-import {
-  draftFromProfile,
-  toProfileUpdate,
-} from "@/lib/onboarding/profile-form";
-import { CONSENT_VERSION } from "@/types/profile";
+import { useMe, useSaveConsent } from "@/lib/hooks/use-me";
+import { CONSENT_VERSION, type AccountType } from "@/types/profile";
 
 /**
  * Accounts from before the consent box existed are asked to tick it once. It
  * cannot be dismissed: signing out is the way to leave without answering.
  */
 export function ConsentPrompt({ visible }: { visible: boolean }) {
-  const me = useMe();
-  const save = useSaveProfile();
+  const profile = useMe().data?.profile;
+  if (!visible || !profile) return null;
+  // A new account type is a new sentence: it starts unticked.
+  return (
+    <ConsentSheet
+      key={profile.account_type}
+      accountType={profile.account_type}
+    />
+  );
+}
+
+function ConsentSheet({ accountType }: { accountType: AccountType }) {
+  const save = useSaveConsent();
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const profile = me.data?.profile;
-
-  if (!visible || !profile) return null;
 
   const submit = () => {
     if (!checked) {
       setError(CONSENT_MISSING);
       return;
     }
-    const request = toProfileUpdate(draftFromProfile(profile), {
-      includeOptional: true,
+    save.mutate({
+      account_type: accountType,
+      consent_version: CONSENT_VERSION,
     });
-    // The language may have been changed on the web meanwhile: left out, the
-    // server keeps the saved one.
-    delete request.preferred_language;
-    save.mutate({ ...request, consent_version: CONSENT_VERSION });
   };
 
   return (
@@ -55,7 +56,7 @@ export function ConsentPrompt({ visible }: { visible: boolean }) {
         </Notice>
       ) : null}
       <ConsentCheck
-        accountType={profile.account_type}
+        accountType={accountType}
         checked={checked}
         onChange={(next) => {
           setChecked(next);

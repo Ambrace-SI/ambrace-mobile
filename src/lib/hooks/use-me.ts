@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getMe, saveProfile } from "@/lib/api/me";
-import type { Me, ProfileUpdate } from "@/types/profile";
+import { getMe, saveConsent, saveProfile } from "@/lib/api/me";
+import type { Consent, Me, ProfileUpdate } from "@/types/profile";
 
 export const ME_KEY = ["me"] as const;
 
@@ -20,5 +20,17 @@ export function useSaveProfile() {
   return useMutation({
     mutationFn: (profile: ProfileUpdate) => saveProfile(profile),
     onSuccess: (me: Me) => queryClient.setQueryData(ME_KEY, me),
+  });
+}
+
+/** Records the consent of someone who already has a profile. */
+export function useSaveConsent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (consent: Consent) => saveConsent(consent),
+    onSuccess: (me: Me) => queryClient.setQueryData(ME_KEY, me),
+    // It may be refused because the account changed on another device: the
+    // fresh profile then brings the right sentence, or none.
+    onError: () => void queryClient.invalidateQueries({ queryKey: ME_KEY }),
   });
 }
