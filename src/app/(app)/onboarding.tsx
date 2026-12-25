@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
 
 import { SubjectsPicker } from "@/components/app/subjects-picker";
+import {
+  CONSENT_MISSING,
+  ConsentCheck,
+} from "@/components/forms/consent-check";
 import { PhoneField } from "@/components/forms/phone-field";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/chips";
@@ -40,6 +44,7 @@ import {
   BOARD_LABELS,
   BOARDS,
   CLASS_LEVELS,
+  CONSENT_VERSION,
   LANGUAGES,
   type Me,
 } from "@/types/profile";
@@ -73,7 +78,10 @@ const STEPS: Record<AccountType, Step[]> = {
   ],
   teacher: ["who", "name", "phone"],
 };
-/** The answer that completes the required details, which are saved there. */
+/**
+ * The answer that completes the required details. The consent box is under it,
+ * and they are saved there.
+ */
 const LAST_REQUIRED: Record<AccountType, Step> = {
   student: "language",
   teacher: "phone",
@@ -125,6 +133,8 @@ export default function OnboardingScreen() {
   const [draft, setDraft] = useState<ProfileDraft>(EMPTY_DRAFT);
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [consented, setConsented] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const nameTouched = useRef(false);
   // The class's subjects arrive with the saved profile, which is why this
   // question comes after the required details.
@@ -184,6 +194,10 @@ export default function OnboardingScreen() {
     setErrors(found);
     setFormError(null);
     if (hasErrors(found)) return;
+    if (step === LAST_REQUIRED[draft.accountType] && !consented) {
+      setConsentError(CONSENT_MISSING);
+      return;
+    }
     Keyboard.dismiss();
 
     const required = step === LAST_REQUIRED[draft.accountType];
@@ -195,7 +209,11 @@ export default function OnboardingScreen() {
     try {
       me = await save.mutateAsync(
         required
-          ? toProfileUpdate(draft, { includeOptional: false })
+          ? {
+              ...toProfileUpdate(draft, { includeOptional: false }),
+              // Nothing is saved before the box is ticked.
+              consent_version: CONSENT_VERSION,
+            }
           : {
               ...toProfileUpdate(draft, { includeOptional: true }),
               subject_ids: subjectIds,
@@ -226,6 +244,9 @@ export default function OnboardingScreen() {
   };
 
   const choose = (accountType: AccountType) => {
+    // Students and teachers agree to different sentences.
+    if (accountType !== draft.accountType) setConsented(false);
+    setConsentError(null);
     patch({ accountType, classLevel: null });
     setStep("name");
   };
@@ -445,6 +466,17 @@ export default function OnboardingScreen() {
             />
           </>
         )}
+        {step === LAST_REQUIRED[draft.accountType] ? (
+          <ConsentCheck
+            accountType={draft.accountType}
+            checked={consented}
+            onChange={(checked) => {
+              setConsented(checked);
+              setConsentError(null);
+            }}
+            error={consentError}
+          />
+        ) : null}
       </View>
     </Screen>
   );

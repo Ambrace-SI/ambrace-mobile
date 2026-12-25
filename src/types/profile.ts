@@ -62,6 +62,16 @@ export function languageOf(id: VivaLanguage) {
   return LANGUAGES.find((language) => language.id === id) ?? LANGUAGES[0];
 }
 
+/** The consent wording on screen, as the backend's ConsentVersion names it. */
+export const CONSENT_VERSION = "2026-12";
+
+/** Only null counts: a backend from before consent does not send the field. */
+export function owesConsent(profile: Profile): boolean {
+  return (
+    profile.consent_at === null && ACCOUNT_TYPES.includes(profile.account_type)
+  );
+}
+
 export type Profile = {
   name: string;
   /** E.164, e.g. "+919876543210". Null only on accounts from before it was required. */
@@ -76,6 +86,8 @@ export type Profile = {
   preferred_language: VivaLanguage;
   /** The subjects the student studies. Empty means "show every subject". */
   subject_ids?: string[];
+  /** When the consent box was ticked. Null if never; absent on an older backend. */
+  consent_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -98,6 +110,8 @@ export type ProfileUpdate = {
   preferred_language?: VivaLanguage;
   /** Left out keeps the saved subjects. */
   subject_ids?: string[];
+  /** Sent when the consent box is ticked. Left out, the saved consent is kept. */
+  consent_version?: typeof CONSENT_VERSION;
 };
 
 export type Me = {
