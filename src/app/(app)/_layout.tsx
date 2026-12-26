@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
+import { ConsentPrompt } from "@/components/app/consent-prompt";
 import { PhoneNumberPrompt } from "@/components/app/phone-number-prompt";
 import { MarkLoader } from "@/components/brand/mark-loader";
 import { StatePanel } from "@/components/ui/feedback";
@@ -22,7 +23,7 @@ import { useLaunch } from "@/lib/launch/launch";
 import { useVivaStore } from "@/lib/store/viva-store";
 import { useTheme } from "@/theme/theme";
 import { spacing } from "@/theme/tokens";
-import { sideOf } from "@/types/profile";
+import { owesConsent, type Profile, sideOf } from "@/types/profile";
 import { SessionState } from "@/types/viva";
 
 /**
@@ -150,19 +151,19 @@ export default function AppLayout() {
           <Stack.Screen name="join" options={{ presentation: "modal" }} />
         </Stack.Protected>
       </Stack>
-      {student ? (
-        <PhoneGate phoneMissing={!me.data.profile?.phone_number} />
+      {student && me.data.profile ? (
+        <MissingDetailsGate profile={me.data.profile} />
       ) : null}
     </>
   );
 }
 
 /**
- * Asks for a missing phone number, but never over a live viva, and not until
- * the launch screen has gone (the prompt is a system window and would sit
- * on top of it).
+ * Asks for a missing phone number, then for missing consent, but never over a
+ * live viva, and not until the launch screen has gone (the prompt is a system
+ * window and would sit on top of it).
  */
-function PhoneGate({ phoneMissing }: { phoneMissing: boolean }) {
+function MissingDetailsGate({ profile }: { profile: Profile }) {
   const launched = useLaunch((state) => state.done);
   const inViva = useVivaStore(
     (state) =>
@@ -170,7 +171,9 @@ function PhoneGate({ phoneMissing }: { phoneMissing: boolean }) {
       state.sessionState === SessionState.ACTIVE ||
       state.sessionState === SessionState.CONCLUDING,
   );
-  return <PhoneNumberPrompt visible={phoneMissing && !inViva && launched} />;
+  if (inViva || !launched) return null;
+  if (!profile.phone_number) return <PhoneNumberPrompt visible />;
+  return <ConsentPrompt visible={owesConsent(profile)} />;
 }
 
 function OneMoment() {

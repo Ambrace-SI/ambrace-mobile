@@ -17,6 +17,7 @@ const ICONS = [
   "auto_stories",
   "calculate",
   "category",
+  "check",
   "check_circle-fill",
   "chevron_right",
   "close",
