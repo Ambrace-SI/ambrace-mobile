@@ -7,11 +7,11 @@ import {
 } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
-import { saveProfile } from "@/lib/api/me";
+import { changeProfile } from "@/lib/api/me";
 import { ME_KEY } from "@/lib/hooks/use-me";
 import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 import { ThemeProvider } from "@/theme/theme";
-import type { Me, ProfileUpdate } from "@/types/profile";
+import type { Me, ProfileChange } from "@/types/profile";
 
 import { HomeScreen } from "./home-screen";
 
@@ -21,7 +21,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@/lib/api/me", () => ({
   getMe: jest.fn(),
-  saveProfile: jest.fn(),
+  changeProfile: jest.fn(),
 }));
 jest.mock("@/lib/analytics/events", () => ({ track: jest.fn() }));
 // Home's own parts are tested on their own (home-parts.test.tsx). Here only
@@ -94,9 +94,9 @@ const ME: Me = {
 
 /** A save that answers only when the test says so: a slow connection. */
 function slowSave() {
-  let finish: (language: ProfileUpdate["preferred_language"]) => void = () =>
+  let finish: (language: ProfileChange["preferred_language"]) => void = () =>
     undefined;
-  jest.mocked(saveProfile).mockImplementation(
+  jest.mocked(changeProfile).mockImplementation(
     (update) =>
       new Promise((resolve) => {
         finish = (language) =>
@@ -107,7 +107,7 @@ function slowSave() {
         void update;
       }),
   );
-  return async (language: ProfileUpdate["preferred_language"]) => {
+  return async (language: ProfileChange["preferred_language"]) => {
     await act(async () => finish(language));
     // The save has landed once the language key takes a choice again.
     await waitFor(() =>
@@ -142,7 +142,7 @@ async function chooseLanguage(name: string) {
 beforeEach(() => {
   mockPush.mockReset();
   mockChoiceStarted.mockReset();
-  jest.mocked(saveProfile).mockReset();
+  jest.mocked(changeProfile).mockReset();
 });
 
 describe("changing the language on a slow connection", () => {
@@ -173,12 +173,12 @@ describe("changing the language on a slow connection", () => {
     expect(key.props.accessibilityState?.disabled).toBe(true);
     await fireEvent.press(key);
     expect(screen.queryByRole("button", { name: /^Hinglish,/ })).toBeNull();
-    expect(saveProfile).toHaveBeenCalledTimes(1);
+    expect(changeProfile).toHaveBeenCalledTimes(1);
 
     await finish("hi");
     await chooseLanguage("Hinglish");
-    expect(saveProfile).toHaveBeenCalledTimes(2);
-    expect(jest.mocked(saveProfile).mock.calls[1][0]).toMatchObject({
+    expect(changeProfile).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(changeProfile).mock.calls[1][0]).toEqual({
       preferred_language: "hinglish",
     });
   });

@@ -212,15 +212,6 @@ export function toProfileUpdate(
   };
 }
 
-/** A saved profile sent back unchanged, apart from the language. */
-export function withLanguage(
-  profile: Profile,
-  language: VivaLanguage,
-): ProfileUpdate {
-  const draft = { ...draftFromProfile(profile), preferredLanguage: language };
-  return toProfileUpdate(draft, { includeOptional: true });
-}
-
 /** A first guess at the name from the sign-in account, so nobody retypes it. */
 export function suggestedName(
   attributes: { name?: string; given_name?: string } | undefined,

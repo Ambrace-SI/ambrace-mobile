@@ -18,14 +18,14 @@ import { Screen, TopBar } from "@/components/ui/screen";
 import { ConfirmSheet, Sheet, SheetActions } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { Tray } from "@/components/ui/tray";
-import { httpStatus } from "@/lib/api/errors";
+import { httpStatus, refusalReason } from "@/lib/api/errors";
 import { changePassword } from "@/lib/auth/account";
 import { authErrorName } from "@/lib/auth/errors";
 import { isPasswordAcceptable } from "@/lib/auth/password";
 import { DELETE_ACCOUNT_PATH } from "@/lib/auth/routes";
 import { leaveAmbrace } from "@/lib/auth/session";
 import type { CurriculumSubject } from "@/lib/curriculum/types";
-import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
+import { useChangeProfile, useMe, useSaveProfile } from "@/lib/hooks/use-me";
 import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
 import {
   draftFromProfile,
@@ -381,6 +381,7 @@ function EditSheet({
   onClose: () => void;
 }) {
   const save = useSaveProfile();
+  const change = useChangeProfile();
   const [draft, setDraft] = useState<ProfileDraft>(() =>
     draftFromProfile(profile),
   );
@@ -396,27 +397,35 @@ function EditSheet({
     const found = { ...validateRequired(draft), ...validateOptional(draft) };
     setErrors(found);
     if (hasErrors(found)) return;
-    const update = toProfileUpdate(draft, { includeOptional: true });
-    const before = toProfileUpdate(draftFromProfile(profile), {
+    // The language is changed on Home, so it is left out here and the server
+    // keeps the saved one.
+    const { preferred_language: _, ...update } = toProfileUpdate(draft, {
       includeOptional: true,
     });
+    const { preferred_language: __, ...before } = toProfileUpdate(
+      draftFromProfile(profile),
+      { includeOptional: true },
+    );
     if (JSON.stringify(update) === JSON.stringify(before)) {
       onClose();
       return;
     }
     setFailure(null);
-    save.mutate(update, {
+    const outcome = {
       onSuccess: () => {
         toast.success(`${label} updated.`);
         onClose();
       },
-      onError: (error) =>
+      onError: (error: unknown) =>
         setFailure(
           httpStatus(error) === 401
             ? "Your session has ended. Sign in again."
             : "We couldn't save that. Check your connection and try again.",
         ),
-    });
+    };
+    if (field === "phone")
+      change.mutate({ phone_number: update.phone_number }, outcome);
+    else save.mutate(update, outcome);
   };
 
   return (
@@ -491,7 +500,7 @@ function EditSheet({
         <Button
           label="Save"
           busyLabel="Saving…"
-          busy={save.isPending}
+          busy={save.isPending || change.isPending}
           onPress={submit}
         />
       </SheetActions>
@@ -509,21 +518,21 @@ function SubjectsSheet({
   subjects: readonly CurriculumSubject[];
   onClose: () => void;
 }) {
-  const save = useSaveProfile();
+  const save = useChangeProfile();
   const [chosen, setChosen] = useState(() =>
     subjects
       .filter((subject) => profile.subject_ids?.includes(subject.id))
       .map((subject) => subject.id),
   );
 
+  // If the class changes elsewhere, the list here changes with it.
+  const ticked = chosen.filter((id) =>
+    subjects.some((subject) => subject.id === id),
+  );
+
   const submit = () =>
     save.mutate(
-      {
-        ...toProfileUpdate(draftFromProfile(profile), {
-          includeOptional: true,
-        }),
-        subject_ids: chosen,
-      },
+      { subject_ids: ticked },
       {
         onSuccess: () => {
           toast.success("My subjects updated.");
@@ -541,7 +550,8 @@ function SubjectsSheet({
     >
       {save.isError ? (
         <Notice tone="danger">
-          We couldn&apos;t save that. Check your connection and try again.
+          {refusalReason(save.error) ??
+            "We couldn't save that. Check your connection and try again."}
         </Notice>
       ) : null}
       <ScrollView
@@ -551,7 +561,7 @@ function SubjectsSheet({
       >
         <SubjectsPicker
           subjects={subjects}
-          value={chosen}
+          value={ticked}
           onChange={setChosen}
         />
       </ScrollView>

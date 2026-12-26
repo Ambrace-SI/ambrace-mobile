@@ -2,12 +2,21 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import * as meApi from "@/lib/api/me";
 import * as account from "@/lib/auth/account";
-import { ME_KEY, useMe, useSaveProfile } from "@/lib/hooks/use-me";
+import {
+  ME_KEY,
+  useChangeProfile,
+  useMe,
+  useSaveProfile,
+} from "@/lib/hooks/use-me";
 import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
 import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 import type { Me } from "@/types/profile";
 
-jest.mock("@/lib/api/me", () => ({ getMe: jest.fn(), saveProfile: jest.fn() }));
+jest.mock("@/lib/api/me", () => ({
+  changeProfile: jest.fn(),
+  getMe: jest.fn(),
+  saveProfile: jest.fn(),
+}));
 jest.mock("@/lib/auth/account", () => ({ getSignInAccount: jest.fn() }));
 
 const getMe = jest.mocked(meApi.getMe);
@@ -102,6 +111,26 @@ describe("the signed-in student's profile", () => {
     });
 
     expect(client.getQueryData(ME_KEY)).toEqual(NEW);
+  });
+
+  test("a refused change fetches the profile again: it changed on another device", async () => {
+    const newer = { ...SAVED, profile: { ...SAVED.profile!, class_level: 10 } };
+    getMe.mockResolvedValueOnce(SAVED).mockResolvedValue(newer);
+    jest.mocked(meApi.changeProfile).mockRejectedValue(new Error("409"));
+    const { wrapper } = createQueryWrapper();
+    const { result } = await renderHook(
+      () => ({ me: useMe(), change: useChangeProfile() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.me.data).toEqual(SAVED));
+
+    await act(async () => {
+      await result.current.change
+        .mutateAsync({ subject_ids: ["science"] })
+        .catch(() => undefined);
+    });
+
+    await waitFor(() => expect(result.current.me.data).toEqual(newer));
   });
 });
 

@@ -15,7 +15,6 @@ import {
   toProfileUpdate,
   validateOptional,
   validateRequired,
-  withLanguage,
   type ProfileDraft,
 } from "@/lib/onboarding/profile-form";
 
@@ -254,19 +253,6 @@ describe("a saved profile, opened for editing", () => {
       account_type: "student",
       class_level: 9,
       preferred_language: "hi",
-      board: "CBSE",
-      school_name: "DPS",
-      school_address: "12 MG Road",
-    });
-  });
-
-  test("changing the language sends the rest back unchanged", () => {
-    expect(withLanguage(SAVED, "hinglish")).toEqual({
-      name: "Asha Rao",
-      phone_number: "+919876543210",
-      account_type: "student",
-      class_level: 9,
-      preferred_language: "hinglish",
       board: "CBSE",
       school_name: "DPS",
       school_address: "12 MG Road",

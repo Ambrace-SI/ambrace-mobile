@@ -11,8 +11,7 @@ import { Keycap } from "@/components/ui/keycap";
 import { Text } from "@/components/ui/text";
 import { track } from "@/lib/analytics/events";
 import { VIVA_PATH } from "@/lib/auth/routes";
-import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
-import { withLanguage } from "@/lib/onboarding/profile-form";
+import { useMe, useChangeProfile } from "@/lib/hooks/use-me";
 import { useVivaLaunch } from "@/lib/viva/launch";
 import { useTheme } from "@/theme/theme";
 import { fonts, radius, spacing } from "@/theme/tokens";
@@ -85,7 +84,7 @@ function Home({
   const lastError = useVivaLaunch((state) => state.lastError);
   const [menuOpen, setMenuOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
-  const saveLanguage = useSaveProfile();
+  const saveLanguage = useChangeProfile();
   // While a new language is being saved, the profile still holds the old one,
   // and a viva reads its language from the profile. So until the save lands,
   // the key takes no second choice (two saves could finish out of order) and
@@ -99,7 +98,7 @@ function Home({
   const chooseLanguage = (choice: VivaLanguage) => {
     if (savingLanguage) return;
     track("language_changed", { language: choice });
-    saveLanguage.mutate(withLanguage(profile, choice));
+    saveLanguage.mutate({ preferred_language: choice });
   };
   const [step, setStep] = useState<Step | null>(null);
   const menuKey = useRef<ComponentRef<typeof View>>(null);
