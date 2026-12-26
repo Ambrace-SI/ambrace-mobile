@@ -28,22 +28,24 @@ An app has two layers, and they ship differently:
 An update only reaches builds with the same native fingerprint
 (`runtimeVersion: { policy: "fingerprint" }`), so an update that needs new
 native code can never reach an old build and crash it. If native code
-changed, nobody receives the update: make a BUILD instead.
+changed, the UPDATE run stops before publishing and says so: make a BUILD
+instead. A run that passes lists the latest compatible builds, five at most. It
+knows which builds exist, not who has installed them or which Play track they
+are on.
 
 ## Which one do I need?
 
-Compare the fingerprint of your code with the installed build's:
+Ask the release script. It compares the native fingerprint of your code with the
+builds on the channel, and publishes nothing:
 
 ```powershell
-$env:APP_VARIANT = "dev"; npx expo-updates runtimeversion:resolve --platform android
+node scripts/publish-update.mjs production android --check
 ```
 
-```powershell
-npx --yes eas-cli@28.2.0 build:list --platform android --limit 1
-```
-
-Same fingerprint (the build's "Runtime version"): an UPDATE is enough.
-Different: BUILD. For the store app, set `APP_VARIANT` to `prod`.
+Use `preview` for the test app. It lists the compatible builds, or says that a
+BUILD is needed. The two apps have different fingerprints, so the
+script takes the app variant from `eas.json`; `eas update` on its own does not,
+so never run it by hand for the store app.
 
 ## Test app
 
@@ -96,11 +98,14 @@ example a local build over an EAS one): uninstall Ambrace Dev first.
    Android vitals and PostHog errors at each step. Never rebuild to promote:
    testers must have tested what users get.
 
-### Hotfix
+### Update installed store apps
 
-A JavaScript-only fix: **Release Production** with operation `UPDATE` and a
-message. Only for fixes; new features go through a store release, as
-Google's policy expects.
+A JavaScript-only change: **Release Production** with operation `UPDATE` and a
+message. It goes straight to every phone with a matching store build, whichever
+Play track it came from (internal, closed testing or production), with no Play
+review. The tracks cannot be told apart, so test on Ambrace Dev first. Meant for
+fixes; larger features go through a store release. The next BUILD includes the
+change too, so new installs have it from the first launch.
 
 ## Rolling back an update
 
