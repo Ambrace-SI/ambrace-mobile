@@ -11,7 +11,7 @@ import { changeProfile } from "@/lib/api/me";
 import { ME_KEY } from "@/lib/hooks/use-me";
 import { createQueryWrapper } from "@/test-helpers/query-wrapper";
 import { ThemeProvider } from "@/theme/theme";
-import type { Me, ProfileChange } from "@/types/profile";
+import type { Me, VivaLanguage } from "@/types/profile";
 
 import { HomeScreen } from "./home-screen";
 
@@ -94,8 +94,7 @@ const ME: Me = {
 
 /** A save that answers only when the test says so: a slow connection. */
 function slowSave() {
-  let finish: (language: ProfileChange["preferred_language"]) => void = () =>
-    undefined;
+  let finish: (language: VivaLanguage | undefined) => void = () => undefined;
   jest.mocked(changeProfile).mockImplementation(
     (update) =>
       new Promise((resolve) => {
@@ -107,7 +106,7 @@ function slowSave() {
         void update;
       }),
   );
-  return async (language: ProfileChange["preferred_language"]) => {
+  return async (language: VivaLanguage | undefined) => {
     await act(async () => finish(language));
     // The save has landed once the language key takes a choice again.
     await waitFor(() =>

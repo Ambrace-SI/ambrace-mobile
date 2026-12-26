@@ -126,7 +126,7 @@ describe("the signed-in student's profile", () => {
 
     await act(async () => {
       await result.current.change
-        .mutateAsync({ subject_ids: ["science"] })
+        .mutateAsync({ subject_ids: ["science"], expected_class_level: 9 })
         .catch(() => undefined);
     });
 

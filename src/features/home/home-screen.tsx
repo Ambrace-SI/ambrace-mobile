@@ -90,9 +90,10 @@ function Home({
   // the key takes no second choice (two saves could finish out of order) and
   // Start waits. The choice itself shows at once.
   const savingLanguage = saveLanguage.isPending;
+  const chosen = saveLanguage.variables;
   const language = languageOf(
-    savingLanguage && saveLanguage.variables?.preferred_language
-      ? saveLanguage.variables.preferred_language
+    savingLanguage && chosen && "preferred_language" in chosen
+      ? chosen.preferred_language
       : (profile.preferred_language ?? DEFAULT_LANGUAGE),
   );
   const chooseLanguage = (choice: VivaLanguage) => {

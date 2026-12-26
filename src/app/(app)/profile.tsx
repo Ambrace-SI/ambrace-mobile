@@ -29,6 +29,7 @@ import { useChangeProfile, useMe, useSaveProfile } from "@/lib/hooks/use-me";
 import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
 import {
   draftFromProfile,
+  toE164,
   formatPhone,
   hasErrors,
   NAME_MAX_LENGTH,
@@ -370,7 +371,7 @@ function Row({
   );
 }
 
-/** One profile detail, edited on its own and saved with the rest of the profile. */
+/** One profile detail, edited on its own. */
 function EditSheet({
   field,
   profile,
@@ -393,6 +394,31 @@ function EditSheet({
     setErrors({});
   };
 
+  const outcome = {
+    onSuccess: () => {
+      toast.success(`${label} updated.`);
+      onClose();
+    },
+    onError: (error: unknown) =>
+      setFailure(
+        httpStatus(error) === 401
+          ? "Your session has ended. Sign in again."
+          : "We couldn't save that. Check your connection and try again.",
+      ),
+  };
+
+  /** The number is sent alone, so only the number is checked. */
+  const submitPhone = () => {
+    const { phoneNumber } = validateRequired(draft);
+    setErrors({ phoneNumber });
+    const phone_number = toE164(draft.phoneNumber, draft.phoneCountry);
+    if (phoneNumber || !phone_number) return;
+    if (phone_number === profile.phone_number) return onClose();
+    setFailure(null);
+    change.mutate({ phone_number }, outcome);
+  };
+
+  /** Every other detail goes with the rest of the profile. */
   const submit = () => {
     const found = { ...validateRequired(draft), ...validateOptional(draft) };
     setErrors(found);
@@ -411,21 +437,7 @@ function EditSheet({
       return;
     }
     setFailure(null);
-    const outcome = {
-      onSuccess: () => {
-        toast.success(`${label} updated.`);
-        onClose();
-      },
-      onError: (error: unknown) =>
-        setFailure(
-          httpStatus(error) === 401
-            ? "Your session has ended. Sign in again."
-            : "We couldn't save that. Check your connection and try again.",
-        ),
-    };
-    if (field === "phone")
-      change.mutate({ phone_number: update.phone_number }, outcome);
-    else save.mutate(update, outcome);
+    save.mutate(update, outcome);
   };
 
   return (
@@ -501,7 +513,7 @@ function EditSheet({
           label="Save"
           busyLabel="Saving…"
           busy={save.isPending || change.isPending}
-          onPress={submit}
+          onPress={field === "phone" ? submitPhone : submit}
         />
       </SheetActions>
     </Sheet>
@@ -519,20 +531,24 @@ function SubjectsSheet({
   onClose: () => void;
 }) {
   const save = useChangeProfile();
-  const [chosen, setChosen] = useState(() =>
-    subjects
-      .filter((subject) => profile.subject_ids?.includes(subject.id))
-      .map((subject) => subject.id),
-  );
+  const classLevel = profile.class_level;
+  const [choice, setChoice] = useState<{
+    classLevel: number | null;
+    ids: string[];
+  }>();
+  // Ticks belong to the class they were made for. If it changes on another
+  // device, start again from what is saved for the new one.
+  const ticked =
+    choice?.classLevel === classLevel
+      ? choice.ids
+      : subjects
+          .filter((subject) => profile.subject_ids?.includes(subject.id))
+          .map((subject) => subject.id);
 
-  // If the class changes elsewhere, the list here changes with it.
-  const ticked = chosen.filter((id) =>
-    subjects.some((subject) => subject.id === id),
-  );
-
-  const submit = () =>
+  const submit = () => {
+    if (classLevel === null) return;
     save.mutate(
-      { subject_ids: ticked },
+      { subject_ids: ticked, expected_class_level: classLevel },
       {
         onSuccess: () => {
           toast.success("My subjects updated.");
@@ -540,6 +556,7 @@ function SubjectsSheet({
         },
       },
     );
+  };
 
   return (
     <Sheet
@@ -562,7 +579,7 @@ function SubjectsSheet({
         <SubjectsPicker
           subjects={subjects}
           value={ticked}
-          onChange={setChosen}
+          onChange={(ids) => setChoice({ classLevel, ids })}
         />
       </ScrollView>
       <SheetActions onCancel={onClose}>
