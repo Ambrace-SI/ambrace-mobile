@@ -29,7 +29,9 @@ An update only reaches builds with the same native fingerprint
 (`runtimeVersion: { policy: "fingerprint" }`), so an update that needs new
 native code can never reach an old build and crash it. If native code
 changed, the UPDATE run stops before publishing and says so: make a BUILD
-instead. A run that passes lists the builds that can receive the update.
+instead. A run that passes lists the latest compatible builds, five at most. It
+knows which builds exist, not who has installed them or which Play track they
+are on.
 
 ## Which one do I need?
 
@@ -40,8 +42,8 @@ builds on the channel, and publishes nothing:
 node scripts/publish-update.mjs production android --check
 ```
 
-Use `preview` for the test app. It lists the builds an UPDATE would reach, or
-says that a BUILD is needed. The two apps have different fingerprints, so the
+Use `preview` for the test app. It lists the compatible builds, or says that a
+BUILD is needed. The two apps have different fingerprints, so the
 script takes the app variant from `eas.json`; `eas update` on its own does not,
 so never run it by hand for the store app.
 

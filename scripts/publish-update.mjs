@@ -1,5 +1,5 @@
 /**
- * Publishes an over-the-air update, and fails if no installed app can receive it.
+ * Publishes an over-the-air update, and fails if no build can receive it.
  *
  *   node scripts/publish-update.mjs <profile> <android|ios|all> "<message>"
  *   node scripts/publish-update.mjs <profile> <android|ios|all> --check
@@ -12,81 +12,118 @@
  * publishes one that matches no build without complaint. That is how two store
  * updates reached nobody in December 2026: `eas update` does not read the
  * `env` of an eas.json profile, so they were published as the dev app.
+ *
+ * The script knows which builds exist, not which ones people have installed or
+ * which Play track they are on.
  */
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const [profile, platform, message] = process.argv.slice(2);
-const checkOnly = message === "--check";
+/** The most builds listed per platform. */
+const BUILDS_SHOWN = 5;
 
-const fail = (reason) => {
-  console.log(`::error::${reason}`);
-  process.exit(1);
-};
+/** The exact version in eas.json's `cli.version`: "28.2.0" or ">= 28.2.0". */
+export function easCliVersion(constraint) {
+  const exact = /^(?:>=\s*)?(\d+\.\d+\.\d+)$/.exec(constraint.trim());
+  if (!exact)
+    throw new Error(
+      `Cannot read one EAS CLI version from "${constraint}" in eas.json. Set EAS_CLI to the version to use.`,
+    );
+  return exact[1];
+}
 
-const { build, cli } = JSON.parse(readFileSync("eas.json", "utf8"));
-// The variant this profile's builds were made with.
-const variant = build[profile]?.env?.APP_VARIANT;
-if (!variant) fail(`eas.json has no APP_VARIANT for the profile "${profile}".`);
-if (!["android", "ios", "all"].includes(platform))
-  fail(`The platform must be android, ios or all, not "${platform}".`);
-if (!message?.trim()) fail("An UPDATE needs a message saying what it changes.");
-
-const EAS_CLI = process.env.EAS_CLI ?? cli.version.replace(/[^\d.]/g, "");
-
-/** Runs a command and reads the JSON it prints. Its log goes to our log. */
-function json(command) {
-  const output = execSync(command, {
-    // The message is passed as a variable, never as part of the command.
-    env: { ...process.env, APP_VARIANT: variant, UPDATE_MESSAGE: message },
+/** Runs a command and returns what it prints. Its log goes to our log. */
+const runCommand = (command, env) =>
+  execSync(command, {
+    env: { ...process.env, ...env },
     stdio: ["ignore", "pipe", "inherit"],
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
-  return JSON.parse(output);
-}
-const eas = (args) =>
-  json(`npx --yes eas-cli@${EAS_CLI} ${args} --json --non-interactive`);
 
-// Every platform is checked before anything is published.
-const targets = (platform === "all" ? ["android", "ios"] : [platform]).map(
-  (os) => {
-    const runtime = json(
-      `npx expo-updates runtimeversion:resolve --platform ${os}`,
-    ).runtimeVersion;
+export function publishUpdate(
+  [profile, platform, message],
+  { config, run = runCommand, log = console.log },
+) {
+  // The variant this profile's builds were made with.
+  const variant = config.build[profile]?.env?.APP_VARIANT;
+  if (!variant)
+    throw new Error(
+      `eas.json has no APP_VARIANT for the profile "${profile}".`,
+    );
+  if (!["android", "ios", "all"].includes(platform))
+    throw new Error(
+      `The platform must be android, ios or all, not "${platform}".`,
+    );
+  if (!message?.trim())
+    throw new Error("An UPDATE needs a message saying what it changes.");
+
+  const version = process.env.EAS_CLI || easCliVersion(config.cli.version);
+  const eas = (args) =>
+    JSON.parse(
+      run(`npx --yes eas-cli@${version} ${args} --non-interactive`, {
+        APP_VARIANT: variant,
+        // As `eas update` does: a local .env file must not change the result.
+        EXPO_NO_DOTENV: "1",
+        // Passed as a variable, never as part of the command.
+        UPDATE_MESSAGE: message,
+      }),
+    );
+
+  // Every platform is checked before anything is published.
+  const runtimes = {};
+  for (const os of platform === "all" ? ["android", "ios"] : [platform]) {
+    // env:exec gives the app config the variables `eas update` will give it,
+    // so both work out the same fingerprint.
+    const { runtimeVersion } = eas(
+      `env:exec ${profile} "npx expo-updates runtimeversion:resolve --platform ${os}"`,
+    );
     const builds = eas(
-      `build:list --platform ${os} --channel ${profile} --status finished --runtime-version ${runtime} --limit 5`,
+      `build:list --platform ${os} --channel ${profile} --status finished --runtime-version ${runtimeVersion} --limit ${BUILDS_SHOWN} --json`,
     );
     if (builds.length === 0)
-      fail(
-        `No ${os} build on the "${profile}" channel has runtime ${runtime}, so nobody would receive this update. Native code has changed: run a BUILD instead.`,
+      throw new Error(
+        `No finished ${os} build on the "${profile}" channel has runtime ${runtimeVersion}, so nobody would receive this update. Either native code has changed or this app was never built: run a BUILD instead.`,
       );
-    console.log(`${os}, ${variant} app, runtime ${runtime}. Reaches builds:`);
+    log(
+      `${os}, ${variant} app, runtime ${runtimeVersion}. Compatible builds (latest ${BUILDS_SHOWN} at most):`,
+    );
     for (const { appVersion, appBuildVersion, createdAt } of builds)
-      console.log(
+      log(
         `  ${appVersion} (${appBuildVersion}), built ${createdAt.slice(0, 10)}`,
       );
-    return { os, runtime };
-  },
-);
+    runtimes[os] = runtimeVersion;
+  }
 
-if (checkOnly) {
-  console.log("An UPDATE is enough. Nothing was published.");
-  process.exit(0);
+  if (message === "--check") {
+    log("An UPDATE is enough. Nothing was published.");
+    return;
+  }
+
+  // One command for all platforms, so a failure publishes none of them.
+  const quoted =
+    process.platform === "win32" ? '"%UPDATE_MESSAGE%"' : '"$UPDATE_MESSAGE"';
+  const updates = eas(
+    `update --channel ${profile} --environment ${profile} --platform ${platform} --message ${quoted} --json`,
+  );
+  for (const { platform: os, id, group, runtimeVersion } of updates)
+    log(
+      `Published ${os} update ${id} (group ${group}), runtime ${runtimeVersion}`,
+    );
+  for (const [os, runtime] of Object.entries(runtimes))
+    if (!updates.some((u) => u.platform === os && u.runtimeVersion === runtime))
+      throw new Error(
+        `No ${os} update was published for runtime ${runtime}: its builds will not receive it.`,
+      );
 }
 
-const quoted =
-  process.platform === "win32" ? '"%UPDATE_MESSAGE%"' : '"$UPDATE_MESSAGE"';
-for (const { os, runtime } of targets) {
-  const updates = eas(
-    `update --channel ${profile} --environment ${profile} --platform ${os} --message ${quoted}`,
-  );
-  for (const update of updates)
-    console.log(
-      `Published ${update.platform} update ${update.id} (group ${update.group}), runtime ${update.runtimeVersion}`,
-    );
-  if (!updates.length || updates.some((u) => u.runtimeVersion !== runtime))
-    fail(
-      `The ${os} update is not for runtime ${runtime}: installed apps will not receive it.`,
-    );
+if (import.meta.main) {
+  try {
+    publishUpdate(process.argv.slice(2), {
+      config: JSON.parse(readFileSync("eas.json", "utf8")),
+    });
+  } catch (error) {
+    console.log(`::error::${error.message}`);
+    process.exit(1);
+  }
 }
