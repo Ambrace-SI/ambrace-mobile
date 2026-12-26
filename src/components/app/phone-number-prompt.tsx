@@ -5,13 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import { Sheet } from "@/components/ui/sheet";
 import { leaveAmbrace } from "@/lib/auth/session";
-import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
-import {
-  DEFAULT_PHONE_COUNTRY,
-  draftFromProfile,
-  toE164,
-  toProfileUpdate,
-} from "@/lib/onboarding/profile-form";
+import { useChangeProfile, useMe } from "@/lib/hooks/use-me";
+import { DEFAULT_PHONE_COUNTRY, toE164 } from "@/lib/onboarding/profile-form";
 
 /**
  * Accounts from before the phone number was required are asked for it once.
@@ -19,16 +14,15 @@ import {
  */
 export function PhoneNumberPrompt({ visible }: { visible: boolean }) {
   const me = useMe();
-  const save = useSaveProfile();
+  const save = useChangeProfile();
   const [phone, setPhone] = useState({
     country: DEFAULT_PHONE_COUNTRY,
     number: "",
   });
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const profile = me.data?.profile;
 
-  if (!visible || !profile) return null;
+  if (!visible || !me.data?.profile) return null;
 
   const submit = () => {
     setFailed(false);
@@ -36,22 +30,13 @@ export function PhoneNumberPrompt({ visible }: { visible: boolean }) {
       setError("Enter your WhatsApp / phone number.");
       return;
     }
-    if (!toE164(phone.number, phone.country)) {
+    const number = toE164(phone.number, phone.country);
+    if (!number) {
       setError("Enter a valid mobile number.");
       return;
     }
     setError(null);
-    save.mutate(
-      toProfileUpdate(
-        {
-          ...draftFromProfile(profile),
-          phoneCountry: phone.country,
-          phoneNumber: phone.number,
-        },
-        { includeOptional: true },
-      ),
-      { onError: () => setFailed(true) },
-    );
+    save.mutate({ phone_number: number }, { onError: () => setFailed(true) });
   };
 
   return (
