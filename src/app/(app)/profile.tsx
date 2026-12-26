@@ -18,17 +18,18 @@ import { Screen, TopBar } from "@/components/ui/screen";
 import { ConfirmSheet, Sheet, SheetActions } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { Tray } from "@/components/ui/tray";
-import { httpStatus } from "@/lib/api/errors";
+import { httpStatus, refusalReason } from "@/lib/api/errors";
 import { changePassword } from "@/lib/auth/account";
 import { authErrorName } from "@/lib/auth/errors";
 import { isPasswordAcceptable } from "@/lib/auth/password";
 import { DELETE_ACCOUNT_PATH } from "@/lib/auth/routes";
 import { leaveAmbrace } from "@/lib/auth/session";
 import type { CurriculumSubject } from "@/lib/curriculum/types";
-import { useMe, useSaveProfile } from "@/lib/hooks/use-me";
+import { useChangeProfile, useMe, useSaveProfile } from "@/lib/hooks/use-me";
 import { useSignInAccount } from "@/lib/hooks/use-sign-in-account";
 import {
   draftFromProfile,
+  toE164,
   formatPhone,
   hasErrors,
   NAME_MAX_LENGTH,
@@ -370,7 +371,7 @@ function Row({
   );
 }
 
-/** One profile detail, edited on its own and saved with the rest of the profile. */
+/** One profile detail, edited on its own. */
 function EditSheet({
   field,
   profile,
@@ -381,6 +382,7 @@ function EditSheet({
   onClose: () => void;
 }) {
   const save = useSaveProfile();
+  const change = useChangeProfile();
   const [draft, setDraft] = useState<ProfileDraft>(() =>
     draftFromProfile(profile),
   );
@@ -392,31 +394,50 @@ function EditSheet({
     setErrors({});
   };
 
+  const outcome = {
+    onSuccess: () => {
+      toast.success(`${label} updated.`);
+      onClose();
+    },
+    onError: (error: unknown) =>
+      setFailure(
+        httpStatus(error) === 401
+          ? "Your session has ended. Sign in again."
+          : "We couldn't save that. Check your connection and try again.",
+      ),
+  };
+
+  /** The number is sent alone, so only the number is checked. */
+  const submitPhone = () => {
+    const { phoneNumber } = validateRequired(draft);
+    setErrors({ phoneNumber });
+    const phone_number = toE164(draft.phoneNumber, draft.phoneCountry);
+    if (phoneNumber || !phone_number) return;
+    if (phone_number === profile.phone_number) return onClose();
+    setFailure(null);
+    change.mutate({ phone_number }, outcome);
+  };
+
+  /** Every other detail goes with the rest of the profile. */
   const submit = () => {
     const found = { ...validateRequired(draft), ...validateOptional(draft) };
     setErrors(found);
     if (hasErrors(found)) return;
-    const update = toProfileUpdate(draft, { includeOptional: true });
-    const before = toProfileUpdate(draftFromProfile(profile), {
+    // The language is changed on Home, so it is left out here and the server
+    // keeps the saved one.
+    const { preferred_language: _, ...update } = toProfileUpdate(draft, {
       includeOptional: true,
     });
+    const { preferred_language: __, ...before } = toProfileUpdate(
+      draftFromProfile(profile),
+      { includeOptional: true },
+    );
     if (JSON.stringify(update) === JSON.stringify(before)) {
       onClose();
       return;
     }
     setFailure(null);
-    save.mutate(update, {
-      onSuccess: () => {
-        toast.success(`${label} updated.`);
-        onClose();
-      },
-      onError: (error) =>
-        setFailure(
-          httpStatus(error) === 401
-            ? "Your session has ended. Sign in again."
-            : "We couldn't save that. Check your connection and try again.",
-        ),
-    });
+    save.mutate(update, outcome);
   };
 
   return (
@@ -491,8 +512,8 @@ function EditSheet({
         <Button
           label="Save"
           busyLabel="Saving…"
-          busy={save.isPending}
-          onPress={submit}
+          busy={save.isPending || change.isPending}
+          onPress={field === "phone" ? submitPhone : submit}
         />
       </SheetActions>
     </Sheet>
@@ -509,21 +530,25 @@ function SubjectsSheet({
   subjects: readonly CurriculumSubject[];
   onClose: () => void;
 }) {
-  const save = useSaveProfile();
-  const [chosen, setChosen] = useState(() =>
-    subjects
-      .filter((subject) => profile.subject_ids?.includes(subject.id))
-      .map((subject) => subject.id),
-  );
+  const save = useChangeProfile();
+  const classLevel = profile.class_level;
+  const [choice, setChoice] = useState<{
+    classLevel: number | null;
+    ids: string[];
+  }>();
+  // Ticks belong to the class they were made for. If it changes on another
+  // device, start again from what is saved for the new one.
+  const ticked =
+    choice?.classLevel === classLevel
+      ? choice.ids
+      : subjects
+          .filter((subject) => profile.subject_ids?.includes(subject.id))
+          .map((subject) => subject.id);
 
-  const submit = () =>
+  const submit = () => {
+    if (classLevel === null) return;
     save.mutate(
-      {
-        ...toProfileUpdate(draftFromProfile(profile), {
-          includeOptional: true,
-        }),
-        subject_ids: chosen,
-      },
+      { subject_ids: ticked, expected_class_level: classLevel },
       {
         onSuccess: () => {
           toast.success("My subjects updated.");
@@ -531,6 +556,7 @@ function SubjectsSheet({
         },
       },
     );
+  };
 
   return (
     <Sheet
@@ -541,7 +567,8 @@ function SubjectsSheet({
     >
       {save.isError ? (
         <Notice tone="danger">
-          We couldn&apos;t save that. Check your connection and try again.
+          {refusalReason(save.error) ??
+            "We couldn't save that. Check your connection and try again."}
         </Notice>
       ) : null}
       <ScrollView
@@ -551,8 +578,8 @@ function SubjectsSheet({
       >
         <SubjectsPicker
           subjects={subjects}
-          value={chosen}
-          onChange={setChosen}
+          value={ticked}
+          onChange={(ids) => setChoice({ classLevel, ids })}
         />
       </ScrollView>
       <SheetActions onCancel={onClose}>
