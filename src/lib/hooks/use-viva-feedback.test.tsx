@@ -78,6 +78,25 @@ describe("one viva", () => {
 });
 
 describe("the report's feedback", () => {
+  test("still pending when the whole wait is over: it fails, once", async () => {
+    getVivaSession.mockResolvedValue(session({}));
+    requestFeedback.mockResolvedValue({ status: "pending", feedback: null });
+    const onFailed = jest.fn();
+    const { wrapper } = createQueryWrapper();
+
+    const { result } = await renderHook(
+      () => useVivaFeedback("session-1", onFailed),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.preparation).toBe("preparing"));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(149_000)));
+    expect(result.current.preparation).toBe("preparing");
+    await act(async () => void (await jest.advanceTimersByTimeAsync(2_000)));
+
+    expect(result.current.preparation).toBe("failed");
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
   test("already written: nothing is prepared", async () => {
     getVivaSession.mockResolvedValue(session({ feedback: FEEDBACK }));
     const { wrapper } = createQueryWrapper();
