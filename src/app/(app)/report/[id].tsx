@@ -135,8 +135,8 @@ export default function ReportScreen() {
               Finding what clicked and what&apos;s next
             </Text>
             <Text tone="muted">
-              A few seconds, tops. Head out if you want, your report will be in
-              Your vivas.
+              Your feedback is being written. It can take about a minute. Head
+              out if you want, your report will be in Your vivas.
             </Text>
           </View>
           <Skeleton style={{ height: 120 }} />

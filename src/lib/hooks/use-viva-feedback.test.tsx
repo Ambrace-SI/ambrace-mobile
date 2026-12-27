@@ -34,7 +34,7 @@ const session = (changes: Partial<VivaSession>): VivaSession =>
 
 const refusal = (status: number) => new api.APIError("refused", status);
 
-/** Lets every wait between attempts run out. */
+/** Lets the first waits between attempts pass (the whole round is 150 s). */
 const waitsPass = () =>
   act(async () => void (await jest.advanceTimersByTimeAsync(60_000)));
 
